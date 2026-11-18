@@ -214,10 +214,11 @@ fn drag(
 
     let (pressed, origin) = (pointer.clone(), at.clone());
     let on_pointer_down = move |e: Event<PointerEventData>| {
+        // its own, a right-click too: the chat's menu would copy the chat's selection
+        e.stop_propagation();
         if !e.data().is_primary() {
             return;
         }
-        e.stop_propagation();
         drag_origin.set(Some(()));
         pressed.set(Some(e.global_location()));
         origin.set((e.global_location() - e.element_location()).to_point());
@@ -277,6 +278,7 @@ impl Component for Selectable {
         let hovering = use_state(|| false);
         let beam = use_state(|| false);
         let a11y_id = use_a11y();
+        let select = super::style::use_palette().select;
         let drag_origin = use_state(|| None::<()>);
 
         if value.as_str() != editable.editor().read().rope() {
@@ -304,7 +306,8 @@ impl Component for Selectable {
             .holder(holder.read().clone())
             .cursor([CursorIcon::Default, CursorIcon::Text][usize::from(beam())])
             .cursor_color(Color::BLACK)
-            .highlights(highlights.map(|h| vec![h]));
+            .highlights(highlights.map(|h| vec![h]))
+            .highlight_color(select);
         let mut paragraph = drag(
             paragraph,
             editable,

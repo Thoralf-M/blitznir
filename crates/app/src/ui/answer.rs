@@ -7,8 +7,7 @@
 
 use super::{
     icons::{self, icon_button},
-    keys::command,
-    spans::span,
+    marks::Marks,
     style::{Palette, use_palette},
 };
 use crate::panel::Panel;
@@ -28,12 +27,12 @@ const CODE_SIZE: f32 = 12.0;
 
 /// Where a piece of the answer was laid out, for hit-testing a drag.
 #[derive(Default)]
-struct Geo {
-    holder: ParagraphHolder,
-    area: Area,
+pub(super) struct Geo {
+    pub(super) holder: ParagraphHolder,
+    pub(super) area: Area,
 }
 
-type Geos = Rc<RefCell<Vec<Geo>>>;
+pub(super) type Geos = Rc<RefCell<Vec<Geo>>>;
 
 /// The piece under `at` and the offset in it. Between pieces, or beside
 /// one, the nearest piece above counts, so a drag through a gap goes on.
@@ -70,36 +69,53 @@ struct Pieces<'a> {
     selection: &'a Selection,
     lens: &'a [usize],
     sel: Option<(Point, Point)>,
+    /// Find's matches and the one shown (chat_find.rs, marks.rs).
+    found: &'a [(Point, Point)],
+    now: Option<(Point, Point)>,
     next: Cell<usize>,
     /// The text's colour: muted for what a replacement replaced.
     fg: Color,
 }
 
 impl Pieces<'_> {
-    fn paragraph(&self) -> Paragraph {
+    /// The next piece's paragraph, where its layout goes, and find's marks in it.
+    fn paragraph(&self) -> (Paragraph, ParagraphHolder, Marks) {
         let k = self.next.replace(self.next.get() + 1);
         let len = self.lens.get(k).copied().unwrap_or(0);
-        let lit = self.sel.and_then(|(a, b)| range_in(k, len, a, b));
+        let range = |(a, b): (Point, Point)| range_in(k, len, a, b);
+        let marks = Marks {
+            found: self.found.iter().filter_map(|&m| range(m)).collect(),
+            now: self.now.and_then(range),
+        };
+        // the match shown is the selection: its orange says so already
+        let lit = self.sel.and_then(range).filter(|r| marks.now != Some(*r));
         let holder = (self.selection.geos.borrow().get(k)).map(|g| g.holder.clone());
+        let holder = holder.unwrap_or_default();
         let selection = self.selection.clone();
-        paragraph()
+        let text = paragraph()
             .width(Size::fill())
-            .holder(holder.unwrap_or_default())
+            .holder(holder.clone())
             .highlights(lit.map(|r| vec![r]))
+            .highlight_color(self.p.select)
             .on_sized(move |e: Event<SizedEventData>| {
                 if let Some(g) = selection.geos.borrow_mut().get_mut(k) {
                     g.area = e.area;
                 }
                 selection.follow(); // a scroll mid-drag moved the text, not the pointer
-            })
+            });
+        (text, holder, marks)
     }
 
-    /// `runs` as one paragraph, an open button after each link.
-    fn text(&self, runs: &[Run]) -> Paragraph {
+    /// `runs` as one paragraph at `size`, an open button after each link.
+    fn text(&self, runs: &[Run], size: f32) -> Rect {
         let p = self.p;
-        let mut t = self.paragraph().font_size(SIZE).color(self.fg);
+        let (t, holder, marks) = self.paragraph();
+        let (mut t, mut at) = (t.font_size(size).color(self.fg), 0);
         for (i, r) in runs.iter().enumerate() {
-            t = t.span(span(p, r, self.fg));
+            for s in marks.spans(p, r, at, self.fg) {
+                t = t.span(s);
+            }
+            at += len16(&r.text);
             let Some(url) = &r.style.link else { continue };
             if runs.get(i + 1).and_then(|n| n.style.link.as_ref()) == Some(url) {
                 continue; // the link goes on: its button comes after its last run
@@ -110,13 +126,17 @@ impl Pieces<'_> {
                 panel.open_link(&url);
             }));
         }
-        t
+        marks.behind(p, t, holder)
     }
 
     fn code(&self, code: &str) -> Rect {
-        let text = self
-            .paragraph()
-            .span(Span::new(code.to_string()))
+        let (text, holder, marks) = self.paragraph();
+        let plain = Run {
+            text: code.to_string(),
+            style: Default::default(),
+        };
+        let text = (marks.spans(self.p, &plain, 0, self.fg).into_iter())
+            .fold(text, |t, s| t.span(s))
             .font_family("monospace") // Menlo on macOS: daemon.rs registers it
             .font_size(CODE_SIZE)
             .color(self.fg);
@@ -125,7 +145,7 @@ impl Pieces<'_> {
             .padding((8.0, 10.0))
             .corner_radius(6.0)
             .background(self.p.soft)
-            .child(text)
+            .child(marks.behind(self.p, text, holder))
     }
 
     fn quote(&self, runs: &[Run]) -> Rect {
@@ -136,7 +156,7 @@ impl Pieces<'_> {
         let body = rect()
             .width(Size::fill())
             .padding((8.0, 10.0))
-            .child(self.text(runs).font_slant(FontSlant::Italic));
+            .child(self.text(runs, SIZE).font_slant(FontSlant::Italic));
         rect()
             .width(Size::fill())
             .horizontal()
@@ -149,7 +169,7 @@ impl Pieces<'_> {
     fn table(&self, rows: &[Vec<Vec<Run>>]) -> Table {
         let row = |(i, cells): (usize, &Vec<Vec<Run>>)| {
             TableRow::new().key(i).children(cells.iter().map(|c| {
-                let cell = self.text(c).font_size(CODE_SIZE);
+                let cell = self.text(c, CODE_SIZE);
                 let cell = if i == 0 {
                     cell.font_weight(FontWeight::BOLD)
                 } else {
@@ -163,7 +183,7 @@ impl Pieces<'_> {
 
     fn block(&self, i: usize, b: &Block) -> Element {
         match b {
-            Block::Text(runs) => self.text(runs).key(i).into_element(),
+            Block::Text(runs) => self.text(runs, SIZE).key(i).into_element(),
             Block::Code(c) => self.code(c).key(i).into_element(),
             Block::Quote(runs) => self.quote(runs).key(i).into_element(),
             Block::Table(rows) => self.table(rows).key(i).into_element(),
@@ -196,9 +216,9 @@ pub struct Line {
 /// [`Body`] draws its share. Pieces are numbered across the chat.
 #[derive(Clone)]
 pub struct Selection {
-    geos: Geos,
-    pieces: Rc<RefCell<Vec<Piece>>>,
-    sel: State<Option<(Point, Point)>>,
+    pub(super) geos: Geos,
+    pub(super) pieces: Rc<RefCell<Vec<Piece>>>,
+    pub(super) sel: State<Option<(Point, Point)>>,
     dragging: State<bool>,
     /// Where the pointer was last seen during a drag, in the window.
     pointer: Rc<Cell<Option<CursorPoint>>>,
@@ -330,36 +350,6 @@ impl Selection {
             sel.set(None);
         }
     }
-
-    /// ⌘C copies the selection, ⌘A selects the chat: true = taken.
-    pub fn key(&self, e: &Event<KeyboardEventData>, panel: &Arc<Panel>) -> bool {
-        let Key::Character(c) = &e.key else {
-            return false;
-        };
-        if !command(e.modifiers) {
-            return false;
-        }
-        match c.as_str() {
-            "c" => {
-                let text = (self.sel)().map(|(a, b)| select::selected(&self.pieces.borrow(), a, b));
-                let Some(text) = text.filter(|t| !t.is_empty()) else {
-                    return false;
-                };
-                panel.copy(text, "Copied".into());
-                true
-            }
-            "a" => {
-                let lens = self.lens();
-                let Some(last) = lens.len().checked_sub(1) else {
-                    return false;
-                };
-                let mut sel = self.sel;
-                sel.set(Some(((0, 0), (last, lens[last]))));
-                true
-            }
-            _ => false,
-        }
-    }
 }
 
 /// A message's text: an answer's markdown or the user's literal words,
@@ -377,6 +367,7 @@ impl Component for Body {
         let p = use_palette();
         let panel = use_consume::<Arc<Panel>>();
         let s = use_consume::<Selection>();
+        let (found, now) = use_consume::<super::chat_find::ChatFind>().found(&s);
         let lens = s.lens();
         let build = Pieces {
             p: &p,
@@ -384,6 +375,8 @@ impl Component for Body {
             selection: &s,
             lens: &lens,
             sel: (s.sel)(),
+            found: &found,
+            now,
             next: Cell::new(self.base),
             fg: if self.muted { p.muted } else { p.fg },
         };

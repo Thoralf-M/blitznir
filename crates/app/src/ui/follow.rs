@@ -147,6 +147,19 @@ impl Follow {
         self.seen.borrow_mut().drag = None;
     }
 
+    /// Text laid out from `top` to `bottom` (in the window) into view, a
+    /// third down the window, unless it is all in view already.
+    pub fn reveal(&self, top: f32, bottom: f32) {
+        let s = self.seen.borrow();
+        let (from, to) = s.edges;
+        if top >= from && bottom <= to {
+            return;
+        }
+        let (_, y): (i32, i32) = self.scroll.into();
+        let mut scroll = self.scroll;
+        scroll.scroll_to_y(y - (top - from - s.viewport / 3.0) as i32);
+    }
+
     /// PageUp/PageDown by a page, Home/End to the ends; the arrows are the
     /// scroll view's. True when the key was taken.
     pub fn key(&self, e: &Event<KeyboardEventData>) -> bool {

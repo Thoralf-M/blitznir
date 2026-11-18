@@ -36,7 +36,7 @@ One native Rust app with a menu-bar icon; its windows are drawn by [Freya](https
   translate** by hotkey, or by a button over text you select with the mouse (opt-in, macOS).
 - **Buttons** with your own prompts (Summarize, Formal, …), each with an optional hotkey.
 - **Chat** about the selection, with images (paste one, or screenshot a region); **Write out**
-  pastes an answer back. Chats are saved and searchable. **Think** (the bulb by the model) lets
+  pastes an answer back. Chats are saved and searchable, one with ⌘F (all: ⌘⇧F). **Think** lets
   a reasoning model think before it answers; off by default. Its thinking streams in, folded
   above the answer. One that loops or thinks past the token ceiling is answered without it.
   A cancelled or failed question stays in its chat, marked, with a Send again; Retry asks for a

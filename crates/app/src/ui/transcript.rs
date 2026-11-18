@@ -312,20 +312,26 @@ impl Component for Band {
         let follow = use_follow();
         let focus = use_a11y();
         let chosen = use_selection();
+        let find = super::chat_find::use_back(focus);
         // another chat, opened without a press (the tray, a hotkey): the
         // selection's offsets would pick out its text
-        let (shown, switched) = (use_hook(|| Rc::new(RefCell::new(None))), chosen.clone());
+        // what it shows as it is made counts as seen: back from Settings
+        // is no other chat
+        let now = ui.chatting.then(|| ui.chat_id.clone());
+        let (shown, switched) = (use_hook(|| Rc::new(RefCell::new(now))), chosen.clone());
         use_side_effect(move || {
             let u = state.read();
             let now = u.chatting.then(|| u.chat_id.clone());
             if shown.replace(now.clone()) != now {
                 switched.clear();
+                find.leave(); // its matches were the other chat's
             }
         });
         let (wave, fading) = use_wave(ui.thinking, ui.streaming.is_some(), ui.messages.len());
         let live = use_live(state, follow.clone());
         let panel = use_consume::<Arc<Panel>>();
         let open = ui.chatting.then(|| ui.chat_id.clone());
+        let open_chat = ui.chatting;
         let (items, pieces) = if ui.chatting {
             chat(&p, &ui, &wave, (fading && ui.thinking, live))
         } else {
@@ -346,15 +352,22 @@ impl Component for Band {
         // Selectable, which keeps its press to itself
         let scroll = follow.controller();
         let (edge, dragged, let_go) = (follow.clone(), follow.clone(), follow);
+        let (menu, menu_panel) = (chosen.clone(), use_consume::<Arc<Panel>>());
         let click = move |e: Event<PointerEventData>| {
             down.down(&e);
             if e.data().is_primary() {
                 edge.pressed(e.global_location().y as f32);
             }
+            // here, not on_secondary_down: a handler of its own keeps a double
+            // click from selecting the word (ui test view.rs)
+            if open_chat && e.data().button() == Some(MouseButton::Right) {
+                super::chat_menu::open(&menu, &menu_panel, find);
+            }
             focus.request_focus();
         };
         let (moved, released, anywhere) = (chosen.clone(), chosen.clone(), chosen);
-        ScrollView::new_controlled(scroll)
+        let open_bar = ui.chatting && *find.open.read();
+        let scrolled = ScrollView::new_controlled(scroll)
             .width(Size::fill())
             .height(Size::flex(1.0))
             .on_sized(framed)
@@ -376,8 +389,12 @@ impl Component for Band {
                         let_go.released();
                         released.released();
                     })
-                    .on_global_pointer_down(move |_| anywhere.clear())
+                    // a right-click keeps it, for its menu
+                    .on_global_pointer_down(move |e: Event<PointerEventData>| {
+                        e.data().is_primary().then(|| anywhere.clear());
+                    })
                     .children(items),
-            )
+            );
+        super::chat_find::over(open_bar, scrolled)
     }
 }

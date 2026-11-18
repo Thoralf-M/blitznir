@@ -22,6 +22,13 @@ pub struct Palette {
     pub critical: Color,
     /// A warning's text: amber, dark enough to read on the background.
     pub warn: Color,
+    /// Selected text: yellow, as a browser marks what it found; see-through,
+    /// so the text stays on top.
+    pub select: Color,
+    /// Find's matches in a chat, as Chrome marks them: yellow, the one shown
+    /// orange; opaque, the text on them black (marks.rs).
+    pub found: Color,
+    pub found_now: Color,
     pub dark: bool,
 }
 
@@ -49,6 +56,13 @@ impl Palette {
             } else {
                 Color::from_rgb(160, 95, 0)
             },
+            select: if dark {
+                Color::from_argb(150, 255, 196, 0)
+            } else {
+                Color::from_argb(190, 255, 214, 0)
+            },
+            found: Color::from_rgb(255, 255, 0),
+            found_now: Color::from_rgb(255, 150, 50),
             dark,
         }
     }

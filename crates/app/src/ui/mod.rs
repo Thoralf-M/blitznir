@@ -6,6 +6,8 @@
 
 mod about;
 mod answer;
+mod chat_find;
+mod chat_menu;
 mod chat_title;
 mod composer;
 mod dictation;
@@ -19,6 +21,7 @@ mod form_page;
 mod header;
 mod icons;
 mod keys;
+mod marks;
 mod opened;
 mod reasoning;
 pub mod revert;
@@ -167,7 +170,7 @@ fn use_focus_follows(ui: State<Ui>, composer: AccessibilityId, editor: Accessibi
 
 /// The window's own keys, whichever field has the focus.
 fn window_keys(
-    keys: Arc<Panel>,
+    (keys, find): (Arc<Panel>, chat_find::ChatFind),
     (mut picking, thumbs::Shown(mut shown)): (State<bool>, thumbs::Shown),
     ui: State<Ui>,
     (nav, mut peek): (form_nav::FormNav, State<bool>),
@@ -175,16 +178,27 @@ fn window_keys(
     move |e: Event<KeyboardEventData>| match &e.key {
         Key::Named(NamedKey::Escape) if shown.peek().is_some() => shown.set(None),
         Key::Named(NamedKey::Escape) if picking() => picking.set(false),
+        Key::Named(NamedKey::Escape) if find.shown(&ui.peek()) => find.close(),
         Key::Named(NamedKey::Escape) => keys.escape(),
         Key::Character(c) if command(e.modifiers) && c == "," => keys.show_settings(true),
         Key::Character(c) if keys::zoom_key(e.modifiers, c) => zoom(&keys, c),
         Key::Character(c) if command(e.modifiers) && c == "s" && ui.peek().settings => {
             keys.save_config();
         }
+        // in an open chat ⌘F finds in it (chat_find.rs); else, and ⌘⇧F,
         // the sidebar's search, Settings' or the lists': the sidebar shown
         // first (a narrow window's over the content); a field made for it
         // focuses itself as it appears (`find`), one already there now
-        Key::Character(c) if command(e.modifiers) && c == "f" => {
+        Key::Character(c)
+            if command(e.modifiers)
+                && c.eq_ignore_ascii_case("f")
+                && !e.modifiers.contains(Modifiers::SHIFT)
+                && ui.peek().chatting
+                && !ui.peek().settings =>
+        {
+            find.show(None)
+        }
+        Key::Character(c) if command(e.modifiers) && c.eq_ignore_ascii_case("f") => {
             let narrow = window_size().width < NARROW;
             let hidden = if narrow { !peek() } else { ui.peek().folded };
             if narrow {
@@ -201,6 +215,24 @@ fn window_keys(
         }
         _ => {}
     }
+}
+
+/// The row under the header: the sidebar and the content.
+fn body(scroll: ScrollController, form_open: bool) -> Rect {
+    rect()
+        .width(Size::fill())
+        .height(Size::flex(1.0))
+        .on_wheel(move |e: Event<WheelEventData>| {
+            // the form scrolls from anywhere in Settings: its section list,
+            // the margins; over the form its own scroll view takes the wheel
+            if form_open {
+                let mut scroll = scroll;
+                let (_, y): (i32, i32) = scroll.into();
+                scroll.scroll_to_y(y + e.delta_y as i32);
+            }
+        })
+        .horizontal()
+        .content(Content::flex())
 }
 
 /// Cmd + / - / 0: the whole window scales, as a browser's page does.
@@ -269,7 +301,13 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
             peek.set_if_modified(false);
         }
     });
-    let on_key = window_keys(panel.clone(), (picking, shown), ui, (nav.clone(), peek));
+    let find = chat_find::use_chat_find(composer_id);
+    let on_key = window_keys(
+        (panel.clone(), find),
+        (picking, shown),
+        ui,
+        (nav.clone(), peek),
+    );
     let p = Palette::of(&theme.read());
     let u = ui.read();
     let side = if width < NARROW { peek() } else { !u.folded };
@@ -300,27 +338,8 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
         .maybe_child(strip)
         .maybe_child(composer);
     let form_open = u.settings && u.form && !*nav.about.read();
-    let body = rect()
-        .width(Size::fill())
-        .height(Size::flex(1.0))
-        .on_wheel(move |e: Event<WheelEventData>| {
-            // the form scrolls from anywhere in Settings: its section list,
-            // the margins; over the form its own scroll view takes the wheel
-            if form_open {
-                let mut scroll = nav.scroll;
-                let (_, y): (i32, i32) = scroll.into();
-                scroll.scroll_to_y(y + e.delta_y as i32);
-            }
-        })
-        .horizontal()
-        .content(Content::flex())
-        .children(splitter::side(
-            side,
-            (u.side_width, u.settings),
-            drag,
-            width < NARROW,
-        ))
-        .child(content);
+    let sides = splitter::side(side, (u.side_width, u.settings), drag, width < NARROW);
+    let body = body(nav.scroll, form_open).children(sides).child(content);
     rect()
         .expanded()
         .background(p.bg)
@@ -328,6 +347,7 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
         .font_size(13.0)
         .content(Content::flex())
         .on_global_key_down(on_key)
+        .child(ContextMenuViewer::new())
         .child(header::Header)
         .child(rule(Size::fill(), Size::px(1.0)))
         .child(body)

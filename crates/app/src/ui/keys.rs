@@ -16,12 +16,12 @@ pub fn zoom_key(m: Modifiers, c: &str) -> bool {
     command(m) && matches!(c, "+" | "=" | "-" | "0")
 }
 
-/// The window's keys in every field: Esc, Tab (focus), ⌘, ⌘S, ⌘F and the zoom.
+/// The window's keys in every field: Esc, Tab (focus), ⌘, ⌘S, ⌘F, ⌘⇧F and the zoom.
 fn window_key(e: &KeyboardEventData) -> bool {
     match &e.key {
         Key::Named(NamedKey::Escape | NamedKey::Tab) => true,
         Key::Character(c) => {
-            command(e.modifiers) && matches!(c.as_str(), "," | "s" | "f")
+            command(e.modifiers) && matches!(c.as_str(), "," | "s" | "f" | "F")
                 || zoom_key(e.modifiers, c)
         }
         _ => false,

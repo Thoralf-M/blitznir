@@ -23,10 +23,10 @@ use std::sync::Arc;
 /// A folded prompt shows this many lines.
 const FOLDED: usize = 3;
 /// What a chat's head holds beside its title (the rename's two icons,
-/// "12 messages", Delete and the gaps, about 175 pt) with some room to
+/// "12 messages", the magnifier, Delete and the gaps, about 200 pt) with some room to
 /// spare: the title is cut to leave it them, as a row does not shrink a
 /// child, and they were squeezed a letter a line.
-const BESIDE_TITLE: f32 = 200.0;
+const BESIDE_TITLE: f32 = 230.0;
 
 /// What the head's Delete deletes, as it asks and as its tooltip says.
 #[derive(PartialEq)]
@@ -53,6 +53,7 @@ impl Component for Head {
         let panel = use_consume::<Arc<Panel>>();
         let ui = use_consume::<State<Ui>>();
         let asking = ui.read().asking && self.delete.is_some();
+        let find = use_consume::<super::chat_find::ChatFind>();
         let mut at = use_state(|| None::<Area>);
         let bar = rect()
             .width(Size::fill())
@@ -125,6 +126,7 @@ impl Component for Head {
             )
             .maybe_child(tools)
             .child(rect().width(Size::flex(1.0)))
+            .maybe_child(self.rename.then(|| magnifier(&p, find)))
             .maybe_child(delete)
     }
 }
@@ -310,4 +312,11 @@ impl Component for DictationCard {
             .maybe_child(prompt)
             .children(groups.collect::<Vec<Element>>())
     }
+}
+
+/// The open chat's find (chat_find.rs).
+fn magnifier(p: &super::style::Palette, find: super::chat_find::ChatFind) -> Tip {
+    icon_button(p, icons::SEARCH, "Find in this chat", true, move |_| {
+        find.show(None);
+    })
 }
