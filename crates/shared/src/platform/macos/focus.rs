@@ -322,9 +322,15 @@ pub fn yield_to(pid: i32) {
 }
 
 /// Undo [`yield_to`]'s hide without becoming the active app: the app in
-/// front keeps the keyboard.
+/// front keeps the keyboard. Only when hidden: unhiding a shown app raises
+/// its open panel over the app in front (with the Translate button, seen).
 pub fn show_quietly() {
-    dispatch2::run_on_main(|mtm| NSApplication::sharedApplication(mtm).unhideWithoutActivation());
+    dispatch2::run_on_main(|mtm| {
+        let app = NSApplication::sharedApplication(mtm);
+        if app.isHidden() {
+            app.unhideWithoutActivation();
+        }
+    });
 }
 
 fn activate(pid: i32) {
