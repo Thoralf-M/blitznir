@@ -303,13 +303,15 @@ pub fn the_translation_box_writes_out_only_from_a_field(proxy: &LaunchProxy) {
             "Copy",
         ),
     ];
-    for (name, kind, (w, h), first) in cases {
+    for (name, kind, (_, h), first) in cases {
         let panel = panel(proxy, name, &[]);
         let text = if kind == BoxKind::Pick {
             ""
         } else {
             "Guten Abend"
         };
+        // as wide as the panel makes it (the height: less its switch row)
+        let w = blitznir_app::panel::box_size(kind, text).0 as f32;
         let shown = Shown {
             text: text.into(),
             kind,
@@ -340,6 +342,26 @@ pub fn the_translation_box_writes_out_only_from_a_field(proxy: &LaunchProxy) {
             assert!(
                 r.min_x() > at.max_x() && open.max_x() <= w,
                 "{name}: Write out beside Copy, all in the box"
+            );
+        }
+        if kind != BoxKind::Pick {
+            // the hint whole: as wide as in a box with room to spare
+            let hint =
+                |t: &TestingRunner| label_where(t, |l| l.starts_with("Type on")).map(|a| a.width());
+            let got = hint(&t).expect("the hint");
+            let panel2 = super::kit::panel(proxy, &format!("{name}-wide"), &[]);
+            let shown = Shown {
+                text: text.into(),
+                kind,
+                replaces: None,
+            };
+            let wide = move || app(panel2.clone(), shown.clone());
+            let (mut t2, ()) = TestingRunner::new(wide, Size2D::new(1000.0, h), |_| {}, 1.0);
+            settle(&mut t2);
+            let whole = hint(&t2).expect("the hint, wide");
+            assert!(
+                got >= whole - 0.5,
+                "{name}: the hint cut, {got} of {whole} pt"
             );
         }
     }

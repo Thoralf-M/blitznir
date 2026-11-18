@@ -22,6 +22,7 @@ mod translation_box;
 pub mod updates;
 pub mod view;
 pub use history::{List, list_name, noun};
+pub use revert::box_size;
 mod window;
 
 use crate::{tray::Tray, zap::Zap};

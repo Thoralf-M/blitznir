@@ -49,8 +49,23 @@ const SWITCH_ROW: f64 = 26.0;
 const LINE: f64 = 16.0;
 const CHAR_W: f64 = 6.6;
 
-/// The box for `text`: the small one for a sentence, else wide and as tall
-/// as its lines need, up to [`TALL`] (then it scrolls).
+/// A translation box with Write out: its three buttons and its hint, about
+/// 460 pt at 12 pt; in [`SMALL`] the hint was cut to "Type on or click aw…".
+const WRITES_W: f64 = 480.0;
+
+/// The box of `kind` for `text`: the small one for a sentence, else wide
+/// and as tall as its lines need, up to [`TALL`] (then it scrolls).
+pub fn box_size(kind: BoxKind, text: &str) -> (f64, f64) {
+    let (w, h) = match kind {
+        BoxKind::Pick => return PICK,
+        _ => size(text),
+    };
+    match kind {
+        BoxKind::Translation { writes: true } => (w.max(WRITES_W), h),
+        _ => (w, h),
+    }
+}
+
 fn size(text: &str) -> (f64, f64) {
     if text.chars().count() <= SENTENCE && !text.contains('\n') {
         return SMALL;
@@ -183,7 +198,7 @@ impl Panel {
             let all = ctx.active_event_loop.available_monitors();
             all.map(|m| crate::zap::screen(&m).1).collect::<Vec<_>>()
         });
-        let (w, h) = if pick { PICK } else { size(other) };
+        let (w, h) = box_size(kind, other);
         let d = self.cfg().dictation;
         // the switch is the automatic rewrite's: a clicked one always replaces
         let auto = matches!(kind, BoxKind::Revert | BoxKind::Suggest) && d.rewrite_auto;
