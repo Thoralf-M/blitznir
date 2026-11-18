@@ -320,11 +320,20 @@ pub fn chat_body(cfg: &Config, model: &str, selection: &str, turns: &[Turn<'_>])
             .iter()
             .map(|t| json!({"role": t.role, "content": parts(t.content, t.images)})),
     );
+    // Qwen-family published sampling (thinking 1.0/0.95, instruct 0.7/0.8), presence 1.5 as on
+    // Sage's card. Sage, "Schreib eine Geschichte.", thinking on, 16k cap: 0.4/0.9 looped to the
+    // cap 4/6; 1.0/0.95 + presence 1.5 0/18, median 2.2k tokens (without presence: 2/18, 3.8k).
+    let (temperature, top_p) = if cfg.llm.chat_reasoning {
+        (1.0, 0.95)
+    } else {
+        (0.7, 0.8)
+    };
     json!({
         "model": model,
         "messages": messages,
-        "temperature": 0.4,
-        "top_p": 0.9,
+        "temperature": temperature,
+        "top_p": top_p,
+        "presence_penalty": 1.5,
         // a long answer AND a reasoning preamble; also its retries' cap
         "max_tokens": cfg.llm.chat_max_tokens,
         "chat_template_kwargs": {"enable_thinking": cfg.llm.chat_reasoning},
