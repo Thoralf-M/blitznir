@@ -164,7 +164,7 @@ impl Driver {
                 self.heard.clear(); // its feed starts 0.8 s before the hit, not at the phrase
                 self.listener.hit(kind, now)
             }
-            Msg::Heard(Heard::Utterance(clip, feed)) => self.utterance(&clip, feed, now),
+            Msg::Heard(Heard::Utterance(c, feed, whole)) => self.utterance(&c, feed, whole, now),
             Msg::Heard(Heard::Block(loud)) => {
                 self.armed
                     .store(self.listener.armed(now), Ordering::Release);
@@ -247,6 +247,7 @@ impl Driver {
         &mut self,
         clip: &[f32],
         feed: Option<mpsc::Receiver<Vec<f32>>>,
+        whole: bool,
         now: Instant,
     ) -> Option<Act> {
         let w = self.on.as_ref()?.0.clone();
@@ -260,9 +261,8 @@ impl Driver {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };
-        use blitznir_core::wake::{is_command, said};
-        // a command is all of it: a longer one's clip is only its end
-        let whole = clip.len() < wake::CLIP;
+        use blitznir_core::wake::{command_like, is_command, said};
+        // a command is all of it (`whole`): a longer one's clip is only its end
         let armed = armed && whole;
         // the take-back first, and any time: it removes the sentence before
         // the caret, dictated or not; a send only after a dictation of ours
@@ -274,6 +274,13 @@ impl Driver {
         if armed && is_command(&text, &w.send) {
             log::info!("wake: send phrase in {text:?}");
             return self.listener.hit(Kind::Send, now);
+        }
+        // "Blitz end.": a command misheard (or a send with nothing to send),
+        // no wake phrase: a dictation of "End" helps no one
+        let cmds = [w.scratch.as_str(), w.send.as_str()];
+        if whole && command_like(&text, &cmds) && !command_like(&text, &[&w.wake]) {
+            log::info!("wake: no command now in {text:?}");
+            return None;
         }
         if said(&text, &w.wake) {
             log::info!("wake: wake phrase in {text:?}");
@@ -311,7 +318,13 @@ impl Driver {
         let (Some(text), Some((w, _))) = (self.dictator.transcribe(clip), &self.on) else {
             return false;
         };
-        let yes = blitznir_core::wake::said(&text, w.phrase(kind));
+        use blitznir_core::wake::{command_like, is_command, said};
+        // the spotter took "Blitz delete" in a fan's noise for "hey blitz": a
+        // command is no wake phrase (its utterance does it, wake.rs)
+        let cmds = [w.scratch.as_str(), w.send.as_str()];
+        let command = (cmds.iter().any(|c| is_command(&text, c)) || command_like(&text, &cmds))
+            && !command_like(&text, &[&w.wake]);
+        let yes = !command && said(&text, w.phrase(kind));
         if !yes {
             log::info!("wake: the spotter heard {kind:?}, the speech model {text:?}");
         }

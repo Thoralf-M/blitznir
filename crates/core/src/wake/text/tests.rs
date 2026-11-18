@@ -176,3 +176,37 @@ fn what_follows_the_wake_phrase_starts_a_sentence() {
         "Give me three ideas."
     );
 }
+
+#[test]
+fn a_missed_command_is_no_wake_phrase() {
+    use super::command_like;
+    let cmds = ["blitz scratch, blitz delete", "blitz send"];
+    // "Blitz send" with its s gone into the z: a command, not understood
+    assert!(command_like("Blitz end.", &cmds));
+    assert!(command_like("Blitts end.", &cmds));
+    // longer: the wake phrase with its "hey" lost, a dictation after it
+    assert!(!command_like("Blitz, write a note.", &cmds));
+    assert!(!command_like("Blitz write a note", &cmds));
+    // one word, as "hey blitz" came out once: may be the wake phrase
+    assert!(!command_like("Blitzend.", &cmds));
+    // the wake phrase puts it last, and a dictation may follow at once
+    assert!(!command_like("Hey Blitz, write a note.", &cmds));
+    assert!(!command_like("Let's delete.", &cmds));
+    assert!(!command_like("Blitz", &cmds));
+}
+
+#[test]
+fn a_command_run_together_or_in_cyrillic_is_one() {
+    use super::is_command;
+    let scratch = "blitz scratch, blitz delete";
+    // one breath, one word: "Blitzdelit." started a dictation as "hey blitz"
+    assert!(is_command("Blitzdelit.", scratch));
+    assert!(is_command("Blitzdelete", scratch));
+    // the speech model took the speaker for Russian
+    assert!(is_command("Блиц скретч.", scratch));
+    assert!(is_command("Плитс, Дилит.", scratch));
+    // not a command: "hey blitz" once came out so; a Latin later word stays strict
+    assert!(!is_command("Blitzend.", "blitz send"));
+    assert!(!is_command("Blitz sound.", "blitz send"));
+    assert!(!is_command("Blitzkrieg.", scratch));
+}

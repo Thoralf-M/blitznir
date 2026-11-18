@@ -153,8 +153,8 @@ impl Wake {
 }
 
 pub use text::{
-    command_tail, drop_last_sentence, is_command, said, said_last, said_prefix, strip_from,
-    strip_head, strip_tail,
+    command_like, command_tail, drop_last_sentence, is_command, said, said_last, said_prefix,
+    strip_from, strip_head, strip_tail,
 };
 
 /// What the listener asks the app to do.

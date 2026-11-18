@@ -229,6 +229,26 @@ pub fn is_command(utterance: &str, setting: &str) -> bool {
     alternatives(setting).any(|p| command(&words, p))
 }
 
+/// Whether an utterance said on its own has a command of `settings`'s shape:
+/// as many words, the first within a letter of its first, or sounding so.
+/// "Blitz end." for "blitz send" is a command missed, not the wake phrase:
+/// the wake check's ear for "Blitz…" started a dictation that typed "End".
+/// Longer is a wake phrase whose "hey" went missing ("Blitz, write a note.").
+pub fn command_like(utterance: &str, settings: &[&str]) -> bool {
+    let words = words(utterance);
+    let shaped = |p: &&str| {
+        let want: Vec<&str> = p.split_whitespace().collect();
+        let (Some(said), Some(head)) = (words.first(), want.first()) else {
+            return false;
+        };
+        words.len() == want.len() && want.len() >= 2 && opens(said, head)
+    };
+    settings
+        .iter()
+        .flat_map(|s| alternatives(s))
+        .any(|p| shaped(&p))
+}
+
 /// `text`'s last words when they are a command of `setting` (said after a
 /// pause, the end of a dictation): as `strip_tail` takes them back.
 pub fn command_tail(text: &str, setting: &str) -> Option<String> {
@@ -263,22 +283,45 @@ fn command(words: &[&str], phrase: &str) -> bool {
     if words.iter().rev().skip(1).any(ends) {
         return false;
     }
-    // run together ("Blitzsend."): exactly; "Blitzend" is how "hey blitz" came out
     let all: String = words.iter().map(|w| letters(w)).collect();
     if words.len() < want.len() {
-        return all == letters(phrase);
+        return all == letters(phrase) || joined(&all, &want);
     }
     let Some(head) = want.first().filter(|_| words.len() == want.len()) else {
         return false;
     };
-    let slack = (head.chars().count() / 4).max(1);
     let heard = |i: usize| {
         let (said, w) = (words[i], want[i]);
         // not "Blitz end." (an s gone into the z): one space from "Blitzend",
-        // how "hey blitz" came out
-        heard_as(said, w)
+        // how "hey blitz" came out. By sound only in Cyrillic ("Дилит" for
+        // "delete"): a Latin word's sound alone let "Blitz sound." send
+        heard_as(said, w) || (!said.is_ascii() && sound(said) == sound(w))
     };
-    distance(&letters(words[0]), &letters(head)) <= slack && (1..want.len()).all(heard)
+    opens(words[0], head) && (1..want.len()).all(heard)
+}
+
+/// A command's first word as said: within a letter, or its sound (the speech
+/// model wrote "blitz" as "Блиц" and "Плитс" for a speaker it took for Russian).
+fn opens(said: &str, head: &str) -> bool {
+    let (said, head) = (letters(said), letters(head));
+    let slack = (head.chars().count() / 4).max(1);
+    distance(&said, &head) <= slack || sound(&said) == sound(&head)
+}
+
+/// A two-word command run together in one breath: its first word, then one
+/// sounding as its second ("Blitzdelit." for "blitz delete" started a
+/// dictation as "hey blitz"). "Blitzend", how "hey blitz" came out, is none.
+fn joined(all: &str, want: &[&str]) -> bool {
+    let [head, second] = want else {
+        return false;
+    };
+    // the first word whole, by letters or sound: one letter off, "blit" and
+    // "zend" made "Blitzend" a send
+    let (first, rest) = (letters(head), sound(second));
+    let starts = |p: &str| p == first || sound(p) == sound(&first);
+    (1..all.len())
+        .filter(|&k| all.is_char_boundary(k))
+        .any(|k| starts(&all[..k]) && !rest.is_empty() && sound(&all[k..]) == rest)
 }
 
 #[cfg(test)]

@@ -44,13 +44,16 @@ impl Driver {
     /// The take-back phrase: the last sentence before the caret comes off.
     pub(super) fn scratch_back(&mut self, armed: bool) {
         let to = self.platform.focused_app();
-        // a Backspace would take the selection, then more
-        if self.platform.selected_text(&to).is_some() {
+        // the field's own text, typed or dictated (none while text is selected
+        // in it); else, right after a dictation of ours (Linux; a field that
+        // will not say), what it typed
+        let field = self.platform.text_before_caret(&to);
+        // a Backspace would take a selection, then more; asked only of a field
+        // that did not answer: the window's (an Electron page's, an editor's
+        // elsewhere in it) refused every take-back in a chat field
+        if field.is_none() && self.platform.selected_text(&to).is_some() {
             return log::info!("wake: scratch phrase heard, but text is selected");
         }
-        // the field's own text, typed or dictated; else, right after a
-        // dictation of ours (Linux; a field that will not say), what it typed
-        let field = self.platform.text_before_caret(&to);
         let ours = (self.last.as_ref())
             .filter(|(app, _)| armed && *app == to)
             .map(|(_, t)| t.clone());

@@ -15,7 +15,7 @@ thinking_effect = true     # a wave of light in a chat answer's place until its 
 # Phrases of two English-sounding words are heard best; commas separate
 # alternatives ("blitz send, blitz sent"); "" turns stop or send off. Send
 # and scratch count said on their own, a short pause before and after. While
-# this is on the microphone stays open (a small listener, about 1 % of a core).
+# this is on the microphone stays open (a small listener, about 3 % of a core).
 enabled = false
 wake = "hey blitz"
 stop = "blitz stop"
