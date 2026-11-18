@@ -243,6 +243,8 @@ pub fn the_bar_goes_with_its_chat_and_keeps_the_keys_typing(proxy: &LaunchProxy)
     panel.show_settings(false);
     settle(&mut t);
     assert!(bar(&t), "back from Settings: the bar still open");
+    // the composer takes the keys a frame or more later (a CI Mac: later still)
+    animate(&mut t, 500);
     t.write_text("hi");
     settle(&mut t);
     assert_eq!(panel.ui().composer.text, "hi", "the keys at the composer");
@@ -250,6 +252,7 @@ pub fn the_bar_goes_with_its_chat_and_keeps_the_keys_typing(proxy: &LaunchProxy)
     panel.open_chat(&b.id);
     settle(&mut t);
     assert!(!bar(&t), "another chat: closed");
+    animate(&mut t, 500);
     t.write_text("yo");
     settle(&mut t);
     assert_eq!(panel.ui().composer.text, "hiyo", "then the composer's");
