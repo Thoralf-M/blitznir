@@ -41,12 +41,13 @@ impl Panel {
             return;
         }
         let editable = self.platform.focused_editable(&prev);
-        self.quick_on((kind, button), prev, text, editable, opened);
+        self.quick_on((kind, button), prev, text, editable, opened, false);
     }
 
     /// The quick action on `text`, selected in `prev` (`editable`: whether
     /// the result can replace it there); `opened`: the panel's opens before
-    /// the text was read (one since: the panel is the user's now).
+    /// the text was read (one since: the panel is the user's now); `writes`:
+    /// shown, not replaced, though the field takes text ([`super::view::View::writes`]).
     pub(super) fn quick_on(
         self: &Arc<Self>,
         (kind, button): (Kind, Option<usize>),
@@ -54,6 +55,7 @@ impl Panel {
         text: String,
         editable: Option<bool>,
         opened: u64,
+        writes: bool,
     ) {
         let bounds = (self.platform.selection_bounds(&prev)).filter(|b| b.fits(&text));
         if lock(&self.view).ui.opened != opened {
@@ -65,7 +67,7 @@ impl Panel {
         {
             let mut v = lock(&self.view);
             v.ui.opened += 1;
-            (v.prev, v.ui.editable, v.quick) = (prev, editable, true);
+            (v.prev, v.ui.editable, v.quick, v.writes) = (prev, editable, true, writes);
             v.bounds = bounds;
             (v.ui.chatting, v.ui.settings) = (false, false);
             v.ui.selection = Some(text.clone());

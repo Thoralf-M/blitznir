@@ -3,7 +3,8 @@
 //! (panel/revert.rs), which any key, a click elsewhere or a few seconds
 //! close. The selection is only read (Accessibility), never copied, until
 //! the click: then its app comes back to the front and `[hotkeys]
-//! translate`'s path copies and translates it.
+//! translate`'s path translates it, shown in the box by the text and left
+//! in place; in a field that box's Write out puts it over the selection.
 
 use super::{Panel, spawn};
 use crate::ui::revert::BoxKind;
@@ -100,7 +101,10 @@ impl Panel {
             // an open box: the selection was made in it
             let taken = lock(&me.revert).is_some() || lock(&me.view).job.busy();
             // what the box holds is the text: the click translates that
-            if fresh && !late && !taken && me.offer(to, &text, "", BoxKind::Pick) {
+            if !fresh || late || taken {
+                return;
+            }
+            if me.offer(to, &text, "", BoxKind::Pick) {
                 lock(&me.pick).last = now;
             }
         };
@@ -109,11 +113,17 @@ impl Panel {
         }
     }
 
-    /// The button: the text read when it showed is translated, no copy. The
-    /// click made us the active app, so its app comes back to the front; an
-    /// app that lost the selection meanwhile (an Electron editor, seen) gets the
-    /// translation in the box by the text instead of a paste over nothing.
+    /// The button: the text read when it showed is translated, no copy, and
+    /// shown in the box by the text, never pasted. The click made us the
+    /// active app, so its app comes back to the front; still selected in a
+    /// field, the box offers Write out too, else (an Electron editor that
+    /// lost the selection, seen) there is nothing to write over.
     pub fn translate_picked(self: &Arc<Self>) {
+        // the button's box only: the box by the text showing a translation
+        // is an offer too, and its text is no selection
+        if !lock(&self.revert).as_ref().is_some_and(|o| o.pick) {
+            return;
+        }
         let Some((text, to)) = self.take_offer() else {
             return;
         };
@@ -122,13 +132,18 @@ impl Panel {
             let opened = lock(&me.view).ui.opened;
             let back = me.platform.refocus(&to);
             let kept = back && me.platform.selected_text(&to).as_deref() == Some(text.as_str());
-            let editable = if kept {
-                me.platform.focused_editable(&to)
-            } else {
-                log::info!("translate button: the selection is gone, shown not pasted");
-                Some(false)
-            };
-            me.quick_on((Kind::Translate, None), to, text, editable, opened);
+            let writes = kept && me.platform.focused_editable(&to) == Some(true);
+            if !kept {
+                log::info!("translate button: the selection is gone, no Write out");
+            }
+            me.quick_on(
+                (Kind::Translate, None),
+                to,
+                text,
+                Some(false),
+                opened,
+                writes,
+            );
         };
         if let Err(e) = spawn("pick-translate", run) {
             log::error!("translate button: {e}");

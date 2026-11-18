@@ -286,6 +286,9 @@ pub struct View {
     pub asked: Option<String>,
     /// The quick hotkey's: no panel to come back to, the tray says it all.
     pub quick: bool,
+    /// A quick translation shown though its text sits in a field (the
+    /// Translate button): its box offers Write out over the selection.
+    pub writes: bool,
     /// A dictation's rewrite ([dictation] rewrite): its prompt, in place of a
     /// button's, and how many characters a live one typed, taken back
     /// before the result is pasted.
@@ -308,6 +311,7 @@ impl View {
             quick: false,
             dictation: None,
             pending: None,
+            writes: false,
             before: false,
             composer: None,
             composer_undo: None,

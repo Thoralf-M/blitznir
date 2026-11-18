@@ -176,12 +176,11 @@ pub fn the_box_shows_either_text_and_the_switch(proxy: &LaunchProxy) {
         ("box-later", BoxKind::Later, SAID, (400.0, 106.0), "Rewrite"),
         (
             "box-translation",
-            BoxKind::Translation,
+            BoxKind::Translation { writes: false },
             "Hallo Welt",
             (400.0, 132.0),
             "Open in Blitznir",
         ),
-        ("box-pick", BoxKind::Pick, "", (86.0, 32.0), "Translate"),
     ];
     for (name, kind, text, (w, h), button) in cases {
         let panel = panel(proxy, name, &[]);
@@ -191,7 +190,7 @@ pub fn the_box_shows_either_text_and_the_switch(proxy: &LaunchProxy) {
             replaces: match kind {
                 BoxKind::Revert => Some(true),
                 BoxKind::Suggest => Some(false),
-                BoxKind::Translation | BoxKind::Later | BoxKind::Pick => None,
+                BoxKind::Translation { .. } | BoxKind::Later | BoxKind::Pick => None,
             },
         };
         let view = move || app(panel.clone(), shown.clone());
@@ -280,4 +279,68 @@ pub fn translate_with_nothing_selected_translates_the_field(proxy: &LaunchProxy)
     );
     assert_eq!(ui.messages[1].text, REWRITE, "its translation below");
     assert_eq!(ui.composer.text, "", "the field is empty again");
+}
+
+/// The button box on a mouse selection holds Translate alone; the box with
+/// its translation offers Write out only when the text sits in a field,
+/// beside Copy and inside the box.
+pub fn the_translation_box_writes_out_only_from_a_field(proxy: &LaunchProxy) {
+    use blitznir_app::ui::revert::{BoxKind, Shown, app};
+    use freya::prelude::Size2D;
+    use freya_testing::prelude::*;
+    let cases = [
+        ("box-pick", BoxKind::Pick, (86.0, 32.0), "Translate"),
+        (
+            "box-translation-page",
+            BoxKind::Translation { writes: false },
+            (400.0, 132.0),
+            "Copy",
+        ),
+        (
+            "box-translation-field",
+            BoxKind::Translation { writes: true },
+            (400.0, 132.0),
+            "Copy",
+        ),
+    ];
+    for (name, kind, (w, h), first) in cases {
+        let panel = panel(proxy, name, &[]);
+        let text = if kind == BoxKind::Pick {
+            ""
+        } else {
+            "Guten Abend"
+        };
+        let shown = Shown {
+            text: text.into(),
+            kind,
+            replaces: None,
+        };
+        let view = move || app(panel.clone(), shown.clone());
+        let (mut t, ()) = TestingRunner::new(view, Size2D::new(w, h), |_| {}, 1.0);
+        settle(&mut t);
+        shot(&mut t, name);
+        let at = label_where(&t, |l| l == first).expect("its first button");
+        assert!(
+            at.max_x() <= w && at.max_y() <= h,
+            "{name}: {first} in the box"
+        );
+        assert!(
+            label_where(&t, |l| l == "Replace").is_none(),
+            "{name}: no Replace"
+        );
+        let write = label_where(&t, |l| l == "Write out");
+        let writes = kind == BoxKind::Translation { writes: true };
+        assert_eq!(
+            write.is_some(),
+            writes,
+            "{name}: Write out only from a field"
+        );
+        if let Some(r) = write {
+            let open = label_where(&t, |l| l == "Open in Blitznir").expect("Open in Blitznir");
+            assert!(
+                r.min_x() > at.max_x() && open.max_x() <= w,
+                "{name}: Write out beside Copy, all in the box"
+            );
+        }
+    }
 }

@@ -73,7 +73,7 @@ pub struct Offer {
     id: u64,
     /// What the app holds now, and what the box offers in its place.
     there: String,
-    other: String,
+    pub(super) other: String,
     to: Focus,
     frame: Rect,
     win: Option<WindowId>,
@@ -82,7 +82,7 @@ pub struct Offer {
     /// A screenshot began then: its region is dragged out with clicks.
     shot: Option<Instant>,
     /// The Translate button on a mouse selection (pick.rs).
-    pick: bool,
+    pub(super) pick: bool,
     /// Pressed: we became the active app.
     clicked: bool,
 }
@@ -328,33 +328,6 @@ impl Panel {
                 ctx.windows_mut().remove(&win);
             }));
         }
-    }
-
-    /// A translation of text the app cannot take back (a web page), from
-    /// the quick hotkey: in the box by the text rather than the whole panel;
-    /// false: nowhere to put it (macOS only).
-    pub(super) fn offer_translation(self: &Arc<Self>, out: &str) -> bool {
-        let to = lock(&self.view).prev;
-        // a model's answer often ends in a newline: no empty line in the box
-        cfg!(target_os = "macos") && self.offer(to, "", out.trim(), BoxKind::Translation)
-    }
-
-    /// The translation box's Copy: its text on the clipboard; the box closes.
-    pub fn copy_offer(self: &Arc<Self>) {
-        let Some(text) = lock(&self.revert).as_ref().map(|o| o.other.clone()) else {
-            return;
-        };
-        self.end_revert(None);
-        match self.platform.set_clipboard(&text) {
-            Ok(()) => self.tray.flash("Copied"),
-            Err(e) => log::error!("copy: {e}"),
-        }
-    }
-
-    /// The translation box's Open in Blitznir: the panel, on its chat.
-    pub fn open_offer(self: &Arc<Self>) {
-        self.end_revert(None);
-        self.show();
     }
 
     /// The box's switch: `[dictation] rewrite_replaces` in config.toml.

@@ -61,7 +61,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 82] = tests![
+const TESTS: [Test; 84] = tests![
     retry::a_translation_has_no_retry,
     retry::retry_replaces_the_last_answer,
     retry::a_chat_image_copies_and_shows_as_attached,
@@ -94,6 +94,8 @@ const TESTS: [Test; 82] = tests![
     suggest::a_suggested_batch_rewrite_pastes_the_dictation,
     suggest::the_box_switch_writes_the_setting,
     suggest::the_box_shows_either_text_and_the_switch,
+    suggest::the_translation_box_writes_out_only_from_a_field,
+    quick::translate_in_a_field_shows_and_leaves_the_text,
     record::record_takes_the_pressed_keys_name,
     record::the_form_saves_itself,
     record::a_job_delays_the_autosave,

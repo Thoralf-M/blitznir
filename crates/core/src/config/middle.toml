@@ -48,7 +48,8 @@ terms = []
 home = "German"
 other = "English"
 # Text selected with the mouse (a drag, a double or triple click) gets a
-# Translate button above the pointer; a click translates as the hotkey does,
+# Translate button above the pointer; a click shows the translation beside
+# the text, which stays as it is (in a field the box's Write out replaces it);
 # any key or a click elsewhere closes it (macOS).
 on_select = false
 

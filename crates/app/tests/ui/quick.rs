@@ -39,8 +39,9 @@ pub fn a_quick_translation_replaces_the_selection(proxy: &LaunchProxy) {
 }
 
 /// `[translate] on_select`: a mouse selection gets the Translate button,
-/// whose click brings the app back and translates in place; off, or with
-/// nothing selected, or off macOS (no place for it), no button.
+/// whose click brings the app back and shows the translation, the text left
+/// as it is; off, or with nothing selected, or off macOS (no place for it),
+/// no button.
 pub fn a_mouse_selection_offers_translate(proxy: &LaunchProxy) {
     let wait = || std::thread::sleep(std::time::Duration::from_millis(400));
     let mac = cfg!(target_os = "macos");
@@ -74,10 +75,15 @@ pub fn a_mouse_selection_offers_translate(proxy: &LaunchProxy) {
     let panel = panel_over(proxy, "pick", &[], platform.clone(), cfg);
     panel.saw(KeyEvent::Selected);
     assert!(platform.clipboard().is_empty(), "looked at, not copied");
+    let shown = |text: &str| {
+        let ui = panel.ui();
+        ui.selection.as_deref() == Some(text) && ui.busy.is_none() && !ui.messages.is_empty()
+    };
     wait_for("the button's translation", || {
         panel.translate_picked(); // a no-op until the button is up
-        platform.screen() == "Hallo Welt"
+        shown("Hello world")
     });
+    assert!(lock(&platform.pasted_into).is_empty(), "shown, not pasted");
     assert_eq!(
         lock(&platform.refocused).len(),
         1,
@@ -105,10 +111,11 @@ pub fn a_mouse_selection_offers_translate(proxy: &LaunchProxy) {
         lock(&platform.refocused).len() == 2
     });
     // (a job running gets no button: the last one first)
-    wait_for("its paste", || lock(&platform.pasted_into).len() == 2);
-    wait_for("its job done", || panel.ui().busy.is_none());
+    wait_for("its translation", || shown("Good night"));
     // the app dropped the selection while the button had the click: the
     // text read at the button is translated and shown, not pasted
+    // the click that starts selecting closes the box with the last one
+    panel.saw(KeyEvent::Click);
     *lock(&platform.selection) = Some("Good morning".into());
     panel.saw(KeyEvent::Selected);
     // the box asks the event loop for the screens first: 1 s without one here
@@ -192,4 +199,39 @@ pub fn a_quick_translation_on_a_page_shows_the_box(proxy: &LaunchProxy) {
     wait_for("the panel on its chat", || {
         panel.ui().shown && panel.ui().chatting
     });
+}
+
+/// The Translate button on text selected in a field: the translation is
+/// shown and the field keeps its text, until the box's Write out puts it
+/// over the selection.
+pub fn translate_in_a_field_shows_and_leaves_the_text(proxy: &LaunchProxy) {
+    if !cfg!(target_os = "macos") {
+        return; // no button off macOS
+    }
+    let mut fake = FakePlatform::new();
+    fake.mouse = Some((400.0, 400.0));
+    fake.editable = Some(true);
+    *lock(&fake.selection) = Some("Good evening".into());
+    let platform = Arc::new(fake);
+    let mut cfg = local_config(&answering_endpoint("Guten Abend"));
+    cfg.translate.on_select = true;
+    let panel = panel_over(proxy, "pick-show", &[], platform.clone(), cfg);
+    panel.saw(KeyEvent::Selected);
+    wait_for("the translation shown", || {
+        panel.translate_picked(); // a no-op until the button is up
+        let ui = panel.ui();
+        ui.selection.as_deref() == Some("Good evening")
+            && ui.busy.is_none()
+            && !ui.messages.is_empty()
+    });
+    assert!(
+        lock(&platform.pasted_into).is_empty(),
+        "Translate pastes nothing"
+    );
+    assert_eq!(platform.screen(), "", "the field untouched");
+    // the box asks the event loop for the screens first: 1 s without one here
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    panel.write_offer();
+    wait_for("Write out's paste", || platform.screen() == "Guten Abend");
+    assert_eq!(lock(&platform.pasted_into).len(), 1);
 }

@@ -1,7 +1,8 @@
 //! The box by the text (panel/revert.rs): the dictation as it was and
 //! Revert, or the rewrite and Use rewrite, with the switch between the two
 //! for next time; or a translation of text no app can take back, with Copy
-//! and Open in Blitznir (its chat in the panel); or, with `rewrite_auto`
+//! and Open in Blitznir (its chat in the panel), and Write out where it came
+//! from a field; or, with `rewrite_auto`
 //! off, the dictation as typed with Rewrite; or only a Translate button over
 //! text selected with the mouse. A window of its own over the
 //! text, shown without taking the key focus, so typing goes on in the app and
@@ -26,12 +27,13 @@ pub enum BoxKind {
     Revert,
     /// The dictation stayed: the rewrite, with Use rewrite.
     Suggest,
-    /// A translation of text no app can take back: Copy, Open in Blitznir.
-    Translation,
+    /// A translation shown, not pasted: Copy, Open in Blitznir; `writes`:
+    /// its text is still selected in a field, so Write out too.
+    Translation { writes: bool },
     /// The dictation as typed (`rewrite_auto = false`): Rewrite runs it.
     Later,
     /// Text selected with the mouse (`[translate] on_select`): only a
-    /// Translate button.
+    /// Translate button, which shows the translation.
     Pick,
 }
 
@@ -91,15 +93,17 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
     let action = button(&p, Look::Plain)
         .padding((2.0, 12.0))
         .child(label().text(act));
-    let translation = shown.kind == BoxKind::Translation;
+    let translation = matches!(shown.kind, BoxKind::Translation { .. });
+    let writes = shown.kind == BoxKind::Translation { writes: true };
     let switch = shown.replaces.is_some();
-    let (acts, opens) = (panel.clone(), panel.clone());
-    let open = translation.then(|| {
-        let b = button(&p, Look::Plain)
+    let (acts, opens, writer) = (panel.clone(), panel.clone(), panel.clone());
+    let b = |text: &str| {
+        button(&p, Look::Plain)
             .padding((2.0, 12.0))
-            .child(label().text("Open in Blitznir"));
-        pressable(b, move |_| opens.open_offer())
-    });
+            .child(label().text(text.to_string()))
+    };
+    let write = writes.then(|| pressable(b("Write out"), move |_| writer.write_offer()));
+    let open = translation.then(|| pressable(b("Open in Blitznir"), move |_| opens.open_offer()));
     let row = rect()
         .width(Size::fill())
         .horizontal()
@@ -107,11 +111,12 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         .cross_align(Alignment::Center)
         .spacing(10.0)
         .child(pressable(action, move |_| match shown.kind {
-            BoxKind::Translation => acts.copy_offer(),
+            BoxKind::Translation { .. } => acts.copy_offer(),
             BoxKind::Later => acts.rewrite_offered(),
             BoxKind::Revert | BoxKind::Suggest => acts.revert(),
             BoxKind::Pick => acts.translate_picked(), // drawn by pick()
         }))
+        .maybe_child(write)
         .maybe_child(open)
         .child(
             rect().width(Size::flex(1.0)).child(
@@ -175,7 +180,7 @@ fn texts(kind: BoxKind) -> (&'static str, &'static str, &'static str) {
             "Revert",
             "Type on or click away: the rewrite stays",
         ),
-        BoxKind::Translation => ("Translation:", "Copy", "Type on or click away to close"),
+        BoxKind::Translation { .. } => ("Translation:", "Copy", "Type on or click away to close"),
         BoxKind::Later => (
             "Dictated:",
             "Rewrite",

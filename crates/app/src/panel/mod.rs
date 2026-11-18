@@ -18,6 +18,7 @@ mod settings;
 mod sound;
 mod title;
 mod translate;
+mod translation_box;
 pub mod updates;
 pub mod view;
 pub use history::{List, list_name, noun};
