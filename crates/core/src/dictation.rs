@@ -32,6 +32,8 @@ pub struct Opts {
     /// rewrite types its result instead.
     pub hold: bool,
     pub auto_copy: bool,
+    /// `[dictation] end_period`: false takes the last sentence's period off.
+    pub end_period: bool,
     /// Max time finishing may take after stop before it types what it has.
     pub flush_timeout: Duration,
     /// Live typing at most this often.
@@ -103,6 +105,7 @@ impl Opts {
             seg: SegConfig::from(d),
             hold: !live && d.rewrite_prompt().is_some(),
             auto_copy: d.auto_copy,
+            end_period: d.end_period,
             flush_timeout: Duration::from_secs(30),
             type_every: Duration::from_millis(400),
             stale_after: Duration::from_secs(2),
@@ -193,6 +196,10 @@ pub fn run(
         Err(e) => {
             log::error!("dictation failed: {e}; keeping the text committed so far");
             let kept = opts.vocab.apply(s.seg.committed().trim()).into_owned();
+            let kept = match opts.end_period {
+                true => kept,
+                false => crate::textproc::without_end_period(&kept).to_string(),
+            };
             s.keep(&kept);
             kept
         }
@@ -345,6 +352,10 @@ impl Session<'_> {
         let text = match !tail.is_empty() && crate::wake::said_last(&text, tail) {
             true => crate::wake::strip_tail(&text, tail),
             false => text,
+        };
+        let text = match self.opts.end_period {
+            true => text,
+            false => crate::textproc::without_end_period(&text).to_string(),
         };
         self.keep(&text);
         if self.opts.auto_copy

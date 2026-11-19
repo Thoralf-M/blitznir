@@ -140,22 +140,45 @@ fn overlap_duplicates_are_skipped_by_time_then_by_text() {
     assert_eq!(text, "Hello big world again");
 }
 
-fn dotted(pause_s: f64) -> String {
+/// "Hello there this is done." then "Next words." after `pause_s`; a decode
+/// that hears the next words keeps the first dot only if `with_next` (a
+/// real model punctuates by what follows: a sentence end, or a hesitation).
+fn dotted(pause_s: f64, with_next: bool) -> String {
     let first = words_from("Hello there this is done.", 0.0, 0.64);
-    let second = words_from("Next words.", 3.2 + pause_s, 0.6);
-    let end = 3.2 + pause_s + 1.2 + 1.0;
+    let next_at = 3.2 + pause_s;
+    let second = words_from("Next words.", next_at, 0.6);
+    let end = next_at + 1.2 + 1.0;
     let t = timeline(&[first, second]);
-    run(&mut t.recognizer(), &t.audio(end)).1
+    let pcm = t.audio(end);
+    let mut rec = FakeRecognizer::new(move |pcm| {
+        let mut toks = t.tokens(pcm);
+        let hears_next = Timeline::offset(pcm) + f64::from(secs(pcm.len())) > next_at;
+        if hears_next && !with_next {
+            // the first sentence's dot, as its own token or on its word
+            let first_end = (next_at - Timeline::offset(pcm)) as f32;
+            toks.retain(|tok| !(tok.text == "." && tok.end_s < first_end));
+            for tok in &mut toks {
+                tok.text = tok.text.replace("done.", "done");
+            }
+        }
+        Ok(toks)
+    });
+    run(&mut rec, &pcm).1
 }
 
 #[test]
 fn a_sentence_dot_survives_a_long_pause() {
-    assert_eq!(dotted(1.6), "Hello there this is done. Next words.");
+    assert_eq!(dotted(1.6, false), "Hello there this is done. Next words.");
 }
 
 #[test]
 fn a_hesitation_dot_is_dropped() {
-    assert_eq!(dotted(0.7), "Hello there this is done next words.");
+    assert_eq!(dotted(0.7, false), "Hello there this is done next words.");
+}
+
+#[test]
+fn a_short_pause_keeps_the_dot_the_next_decode_writes() {
+    assert_eq!(dotted(0.7, true), "Hello there this is done. Next words.");
 }
 
 #[test]
@@ -212,4 +235,39 @@ fn the_last_dot_survives_a_stop_right_after_the_pause_cut() {
     let (outs, text) = run(&mut rec, &t.audio(4.2));
     assert_eq!(commits(&outs)[0], (3.85, "Hello there done ".to_string()));
     assert_eq!(text, "Hello there done.");
+}
+
+/// The real one (Phonon through a speaker, a 0.8 s pause): the re-fed
+/// boundary word comes back as "done." ending just before the cut, inside
+/// the lenient margin. With the next words heard it keeps its dot; written
+/// without one (a hesitation), the sentence goes on.
+fn reheard(dot: bool) -> String {
+    // voice 0–3.2 s and 3.9–5.5 s: the pause cut at 3.85 s re-feeds from 1.85 s
+    let t = Timeline::new(&[("x", 0.0, 3.2), ("y", 3.9, 5.5)]);
+    let mut rec = FakeRecognizer::new(move |pcm| {
+        let (start, dur) = (Timeline::offset(pcm), secs(pcm.len()));
+        let script: &[(&str, f32)] = match (start == 0.0, dot) {
+            (true, _) => &[(" Hello", 1.0), (" there", 2.0), (" done", 3.0), (".", 3.2)],
+            (false, true) => &[
+                (" done", 1.5),
+                (".", 1.9),
+                (" Next", 2.9),
+                (" words", 3.4),
+                (".", 3.5),
+            ],
+            (false, false) => &[(" done", 1.5), (" next", 2.9), (" words", 3.4), (".", 3.5)],
+        };
+        Ok(script
+            .iter()
+            .filter(|(_, e)| *e <= dur)
+            .map(|(w, e)| Token::new(w, *e))
+            .collect())
+    });
+    run(&mut rec, &t.audio(5.8)).1
+}
+
+#[test]
+fn a_reheard_dot_inside_the_margin_ends_the_sentence() {
+    assert_eq!(reheard(true), "Hello there done. Next words.");
+    assert_eq!(reheard(false), "Hello there done next words.");
 }

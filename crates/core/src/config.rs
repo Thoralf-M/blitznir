@@ -90,6 +90,8 @@ impl SttModel {
 pub struct Dictation {
     pub model: SttModel,
     pub auto_copy: bool,
+    /// A period after a dictation's last sentence; those between stay either way.
+    pub end_period: bool,
     pub history_max: usize,
     pub silence_rms: f32,
     pub segment_max_s: f32,
@@ -216,6 +218,7 @@ impl Default for Dictation {
         Self {
             model: SttModel::Fp32,
             auto_copy: false,
+            end_period: false,
             history_max: 10,
             silence_rms: 0.01,
             segment_max_s: 15.0,

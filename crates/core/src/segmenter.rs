@@ -13,7 +13,8 @@
 //!
 //! A pause cut fires 0.5 s into the pause, too early to know whether the
 //! model's "." is a sentence end or a hesitation: the dot is held back and
-//! restored only if the pause lasted ≥ 1.2 s.
+//! restored if the pause lasted ≥ 1.2 s, or else if the next segment's first
+//! decode, hearing the boundary with words on both sides, writes it.
 //!
 //! A buffer without a single voiced 50 ms frame is never decoded: the int8
 //! model invents "Thank you." on silence.
@@ -113,6 +114,8 @@ pub struct Segmenter {
     silence_ms: u32,
     /// A sentence dot stripped at a pause cut, fate undecided.
     pending_dot: bool,
+    /// Speech resumed after a shorter pause: the next decode decides the dot.
+    recheck_dot: bool,
     committed: String,
     prev_hyp: String,
     /// The last decode of `seg`.
@@ -129,6 +132,7 @@ impl Segmenter {
             skip_s: 0.0,
             silence_ms: 0,
             pending_dot: false,
+            recheck_dot: false,
             committed: String::new(),
             prev_hyp: String::new(),
             words: vec![],
@@ -194,6 +198,8 @@ impl Segmenter {
             // speech resumed: a long pause was a sentence end after all
             if self.pending_dot && self.silence_ms >= SENTENCE_PAUSE_MS {
                 self.committed = format!("{}. ", self.committed.trim_end());
+            } else if self.pending_dot {
+                self.recheck_dot = true;
             }
             self.pending_dot = false;
             self.silence_ms = 0;
@@ -210,7 +216,28 @@ impl Segmenter {
         } else {
             vec![]
         };
+        if self.recheck_dot {
+            self.recheck();
+        }
         Ok(())
+    }
+
+    /// The dot held back at a shorter pause, once a decode has words past
+    /// the cut: the re-fed boundary word, now heard with what follows, keeps
+    /// it as a whole-file decode would. Through a speaker "…a bottle of milk.
+    /// Then call…" lost its dot (and "Then" its capital) at a sub-1.2 s pause.
+    /// The cut itself, not the lenient bound: the re-heard "milk." ended 0.16 s
+    /// before it, inside the margin, and is no word after the pause.
+    fn recheck(&mut self) {
+        if !self.words.iter().any(|w| w.end_s > self.skip_s) {
+            return;
+        }
+        self.recheck_dot = false;
+        let edge = self.words.iter().rfind(|w| w.end_s <= self.skip_s);
+        let dot = |t: &str| t.ends_with('.') && !t.ends_with("..");
+        if edge.is_some_and(|w| dot(w.text.trim())) {
+            self.committed = format!("{}. ", self.committed.trim_end());
+        }
     }
 
     /// Words of the last decode ending in `(after, upto]` seconds.
@@ -258,6 +285,7 @@ impl Segmenter {
         self.skip_s = (secs(cut) - secs(seed_start)).max(0.0);
         self.prev_hyp.clear();
         self.words.clear();
+        self.recheck_dot = false; // the re-fed boundary is another one now
         changed.then(|| self.committed.clone())
     }
 }

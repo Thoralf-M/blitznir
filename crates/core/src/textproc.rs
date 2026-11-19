@@ -167,5 +167,20 @@ fn decapitalize(new: &str) -> String {
     }
 }
 
+/// `text` without the period that ends its last sentence ("Line one." →
+/// "Line one"); an ellipsis, "?", "!" and an abbreviation's dot ("etc.",
+/// "p.m.") stay.
+pub fn without_end_period(text: &str) -> &str {
+    match text.strip_suffix('.') {
+        Some(rest)
+            if !rest.ends_with('.')
+                && !abbreviation(rest.rsplit(char::is_whitespace).next().unwrap_or(rest)) =>
+        {
+            rest
+        }
+        _ => text,
+    }
+}
+
 #[cfg(test)]
 mod tests;

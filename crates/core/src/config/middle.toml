@@ -10,6 +10,7 @@ double_tap_ms = 450        # max time between the two taps
 # "int8" (670 MB) is smaller and makes more mistakes.
 model = "fp32"
 auto_copy = false          # also put every dictation on the clipboard
+end_period = false         # a period after the last sentence; those between sentences stay
 history_max = 10           # recent results kept of each: dictations; rewrites, translations, write-outs
 silence_rms = 0.01         # a 50 ms block below this RMS counts as silence
 # Hard cap on one segment. Every tick re-decodes the whole segment, so lower

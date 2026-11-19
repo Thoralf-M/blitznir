@@ -47,6 +47,7 @@ pub const SECTIONS: &[Section] = &[
         fields: &[
             f("dictation", "model", "Speech model", "fp32: most accurate, 2.6 GB. int8: 670 MB, more mistakes", Kind::Choice(&["fp32", "int8"])),
             f("dictation", "auto_copy", "Copy every dictation", "Also put it on the clipboard", Kind::Bool),
+            f("dictation", "end_period", "Period at the end", "Off: no period after the last sentence; those between sentences stay", Kind::Bool),
             f("dictation", "rewrite", "Rewrite every dictation", "A prompt the picked model runs on each dictation when it ends; {text} is the dictation. Empty = off", Kind::Long)
                 .example("Fix punctuation and obvious mistakes; change nothing else:\n{text}"),
             f("dictation", "rewrite_auto", "Rewrite automatically", "Off: the dictation is typed at once and a box by it offers Rewrite", Kind::Bool)

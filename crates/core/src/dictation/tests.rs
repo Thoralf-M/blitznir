@@ -46,6 +46,7 @@ fn env() -> Env {
 fn opts(live: bool) -> Opts {
     Opts {
         type_every: Duration::ZERO,
+        end_period: true, // the spoken texts here end with one
         ..Opts::new(live, &Config::default())
     }
 }
@@ -215,6 +216,32 @@ fn a_shorter_final_pass_that_differs_early_keeps_the_typed_words() {
     assert!(text.starts_with("one two three four five six"), "{text:?}");
     assert_eq!(e.platform.screen(), text, "what a rewrite takes back");
     assert_eq!(e.store.history()[0].text, text);
+}
+
+/// `[dictation] end_period` off (the default): the last sentence loses its
+/// period, the one between the sentences stays.
+#[test]
+fn by_default_only_the_last_period_goes() {
+    let e = env();
+    let (t, pcm) = speech();
+    let o = Opts {
+        end_period: false,
+        ..opts(true)
+    };
+    let text = session(&e, &mut t.recognizer(), pcm, &o);
+    assert_eq!(text, "Hello my name is Anna. I live in Berlin");
+    assert_eq!(e.platform.screen(), text);
+    assert_eq!(e.store.history()[0].text, text);
+    assert_eq!(crate::textproc::without_end_period("Wait..."), "Wait...");
+    assert_eq!(crate::textproc::without_end_period("Really?"), "Really?");
+    assert_eq!(
+        crate::textproc::without_end_period("Bring tea, milk etc."),
+        "Bring tea, milk etc."
+    );
+    assert_eq!(
+        crate::textproc::without_end_period("See you at 5 p.m."),
+        "See you at 5 p.m."
+    );
 }
 
 #[test]
