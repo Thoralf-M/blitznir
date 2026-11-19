@@ -235,3 +235,15 @@ fn cyrillic_transcripts_and_the_last_sentence() {
     );
     assert_eq!(drop_last_sentence("Meet on Tuesday"), Some(String::new()));
 }
+
+/// Through the air the speech model wrote "blitz send" as "Blitz end." three
+/// times in five (Phonon from the speakers, a webcam mic): the default takes both.
+#[test]
+fn the_default_send_takes_blitz_end_too() {
+    let send = Wake::default().send;
+    for heard in ["Blitz send.", "Blitz, send.", "Blitz end.", "Blitz, end!"] {
+        assert!(is_command(heard, &send), "{heard}");
+    }
+    assert!(!is_command("Blitz stop.", &send));
+    assert!(!is_command("The blitz will end soon.", &send));
+}

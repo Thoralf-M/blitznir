@@ -22,7 +22,7 @@ impl Default for Wake {
             // "all done" reached the speech model from a German speaker as
             // "Und dann": the "blitz" the wake phrase trains carries better
             stop: "blitz stop".into(),
-            send: "blitz send".into(),
+            send: "blitz send, blitz end".into(),
             // "scratch that" alone reached the speech model as "scratch set
             // it", "Sketch that", "Scratch thread"; after "blitz" it stands out
             scratch: "blitz scratch, blitz delete".into(),
