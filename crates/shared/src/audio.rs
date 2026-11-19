@@ -108,20 +108,51 @@ fn replay(pcm: Arc<Vec<f32>>, tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Re
     ))
 }
 
+/// How often the mic thread checks that its device still delivers and is
+/// still the default input. CoreAudio delivers every ~10 ms, silence too.
+const DEVICE_CHECK: Duration = Duration::from_secs(2);
+
+fn default_input_name() -> Option<String> {
+    cpal::default_host()
+        .default_input_device()
+        .map(|d| d.to_string())
+}
+
+fn open_16k(raw: &Sender<Vec<f32>>) -> Result<(Stream, String, To16k)> {
+    let (stream, name, rate) = open(raw.clone())?;
+    Ok((stream, name, To16k::new(rate)?))
+}
+
+/// The default input in place of `device`, which stopped or is no longer
+/// the default; None (and logged) while there is none to open.
+fn reopen(raw: &Sender<Vec<f32>>, device: &mut String, stalled: bool) -> Option<(Stream, To16k)> {
+    let why = match stalled {
+        true => "stopped delivering",
+        false => "is no longer the default input",
+    };
+    match open_16k(raw) {
+        Ok((s, name, resampler)) => {
+            log::warn!("microphone: {device} {why}, now recording from {name}");
+            *device = name;
+            Some((s, resampler))
+        }
+        Err(e) => {
+            log::warn!("microphone: {device} {why}, no other input yet: {e}");
+            None
+        }
+    }
+}
+
 fn mic(tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Result<Recorder> {
     let (ready_tx, ready) = mpsc::sync_channel::<Result<String>>(1);
     let flag = stop.clone();
     let run = move || {
+        // kept to open another device on: an unplugged one's stream just stops
+        // calling back, silently (a USB webcam mic undocked: hands-free stayed
+        // deaf until the app restarted)
         let (raw_tx, raw) = mpsc::channel::<Vec<f32>>();
-        let (stream, device, rate) = match open(raw_tx) {
+        let (stream, device, mut to16k) = match open_16k(&raw_tx) {
             Ok(opened) => opened,
-            Err(e) => {
-                let _ = ready_tx.send(Err(e));
-                return Stats::default();
-            }
-        };
-        let mut to16k = match To16k::new(rate) {
-            Ok(r) => r,
             Err(e) => {
                 let _ = ready_tx.send(Err(e));
                 return Stats::default();
@@ -132,26 +163,52 @@ fn mic(tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Result<Recorder> {
             device,
             ..Stats::default()
         };
-        let mut forward = |block: Vec<f32>| {
+        let forward = |to16k: &mut To16k, stats: &mut Stats, block: Vec<f32>| {
             let out = to16k.push(block);
             stats.add(&out);
             if !out.is_empty() {
                 let _ = tx.send(out);
             }
         };
+        let mut stream = Some(stream);
+        let mut default = default_input_name();
+        let (mut heard, mut checked) = (Instant::now(), Instant::now());
         loop {
             let stopped = flag.load(Ordering::Acquire);
             match raw.recv_timeout(Duration::from_millis(20)) {
-                Ok(block) => forward(block),
+                Ok(block) => {
+                    heard = Instant::now();
+                    forward(&mut to16k, &mut stats, block);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if stopped {
                 break;
             }
+            if checked.elapsed() < DEVICE_CHECK {
+                continue;
+            }
+            checked = Instant::now();
+            // gone (nothing for a while) or no longer the default (a mic plugged
+            // in, or macOS fell back to the built-in one): the default input now
+            let now = default_input_name();
+            let stalled = heard.elapsed() >= DEVICE_CHECK;
+            if !stalled && now == default {
+                continue;
+            }
+            default = now;
+            drop(stream.take());
+            raw.try_iter()
+                .for_each(|b| forward(&mut to16k, &mut stats, b));
+            if let Some((s, resampler)) = reopen(&raw_tx, &mut stats.device, stalled) {
+                (stream, to16k) = (Some(s), resampler);
+            }
+            heard = Instant::now();
         }
         drop(stream);
-        raw.try_iter().for_each(&mut forward); // what arrived before the stream stopped
+        raw.try_iter()
+            .for_each(|b| forward(&mut to16k, &mut stats, b)); // what arrived before the stream stopped
         stats
     };
     let thread = thread::Builder::new().name("mic".into()).spawn(run)?;
