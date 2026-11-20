@@ -108,10 +108,6 @@ fn replay(pcm: Arc<Vec<f32>>, tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Re
     ))
 }
 
-/// How often the mic thread checks that its device still delivers and is
-/// still the default input. CoreAudio delivers every ~10 ms, silence too.
-const DEVICE_CHECK: Duration = Duration::from_secs(2);
-
 fn default_input_name() -> Option<String> {
     cpal::default_host()
         .default_input_device()
@@ -124,20 +120,24 @@ fn open_16k(raw: &Sender<Vec<f32>>) -> Result<(Stream, String, To16k)> {
 }
 
 /// The default input in place of `device`, which stopped or is no longer
-/// the default; None (and logged) while there is none to open.
-fn reopen(raw: &Sender<Vec<f32>>, device: &mut String, stalled: bool) -> Option<(Stream, To16k)> {
-    let why = match stalled {
-        true => "stopped delivering",
-        false => "is no longer the default input",
-    };
+/// the default; None while there is none to open. Logged with `why`, if any.
+fn reopen(
+    raw: &Sender<Vec<f32>>,
+    device: &mut String,
+    why: Option<&str>,
+) -> Option<(Stream, To16k)> {
     match open_16k(raw) {
         Ok((s, name, resampler)) => {
-            log::warn!("microphone: {device} {why}, now recording from {name}");
+            if let Some(why) = why {
+                log::warn!("microphone: {device} {why}, now recording from {name}");
+            }
             *device = name;
             Some((s, resampler))
         }
         Err(e) => {
-            log::warn!("microphone: {device} {why}, no other input yet: {e}");
+            if let Some(why) = why {
+                log::warn!("microphone: {device} {why}, no other input yet: {e}");
+            }
             None
         }
     }
@@ -171,13 +171,12 @@ fn mic(tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Result<Recorder> {
             }
         };
         let mut stream = Some(stream);
-        let mut default = default_input_name();
-        let (mut heard, mut checked) = (Instant::now(), Instant::now());
+        let mut watch = blitznir_core::mic_watch::Watch::new(default_input_name(), Instant::now());
         loop {
             let stopped = flag.load(Ordering::Acquire);
             match raw.recv_timeout(Duration::from_millis(20)) {
                 Ok(block) => {
-                    heard = Instant::now();
+                    watch.heard(Instant::now());
                     forward(&mut to16k, &mut stats, block);
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -186,25 +185,18 @@ fn mic(tx: Sender<Vec<f32>>, stop: Arc<AtomicBool>) -> Result<Recorder> {
             if stopped {
                 break;
             }
-            if checked.elapsed() < DEVICE_CHECK {
+            if !watch.due(Instant::now()) {
                 continue;
             }
-            checked = Instant::now();
-            // gone (nothing for a while) or no longer the default (a mic plugged
-            // in, or macOS fell back to the built-in one): the default input now
-            let now = default_input_name();
-            let stalled = heard.elapsed() >= DEVICE_CHECK;
-            if !stalled && now == default {
+            let Some(why) = watch.check(default_input_name(), Instant::now()) else {
                 continue;
-            }
-            default = now;
+            };
             drop(stream.take());
             raw.try_iter()
                 .for_each(|b| forward(&mut to16k, &mut stats, b));
-            if let Some((s, resampler)) = reopen(&raw_tx, &mut stats.device, stalled) {
+            if let Some((s, resampler)) = reopen(&raw_tx, &mut stats.device, why) {
                 (stream, to16k) = (Some(s), resampler);
             }
-            heard = Instant::now();
         }
         drop(stream);
         raw.try_iter()
