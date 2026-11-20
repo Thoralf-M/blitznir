@@ -123,8 +123,8 @@ fn overlap_duplicates_are_skipped_by_time_then_by_text() {
         let script: &[(&str, f32)] = if start == 0.0 {
             &[(" Hello", 1.0), (" big", 2.0), (" world", 2.9)]
         } else if (start - 1.5).abs() < 1e-3 {
-            // "Hello" ends far before skip - 0.4: dropped by time. "world" ends
-            // inside the margin: leaks, removed by the join. "again" is new.
+            // "Hello" and "world" end before the cut (1.5 s into the segment):
+            // dropped by time. "again" is new.
             &[(" Hello", 0.3), (" world", 1.8), (" again", 2.05)]
         } else {
             &[]
@@ -214,8 +214,8 @@ fn tokens_are_grouped_into_words() {
 fn the_last_dot_survives_a_stop_right_after_the_pause_cut() {
     // voice 0–3.2 s, stop at 4.2 s: the pause cut at 3.85 s strips the dot
     // and re-feeds 1.85–3.85 s. The recognizer puts the dot 0.5 s after the
-    // word, inside the lenient margin, so "done." leaks into the last decode
-    // and the join drops it as an overlap duplicate: nothing new followed.
+    // word, still before the cut: the last decode has nothing new, and the
+    // dot held back at the cut ends the text.
     let t = Timeline::new(&[("x", 0.0, 3.2)]);
     let mut rec = FakeRecognizer::new(|pcm| {
         let (start, dur) = (Timeline::offset(pcm), secs(pcm.len()));
@@ -238,8 +238,8 @@ fn the_last_dot_survives_a_stop_right_after_the_pause_cut() {
 }
 
 /// The real one (Phonon through a speaker, a 0.8 s pause): the re-fed
-/// boundary word comes back as "done." ending just before the cut, inside
-/// the lenient margin. With the next words heard it keeps its dot; written
+/// boundary word comes back as "done." ending just before the cut (0.1 s).
+/// With the next words heard it keeps its dot; written
 /// without one (a hesitation), the sentence goes on.
 fn reheard(dot: bool) -> String {
     // voice 0–3.2 s and 3.9–5.5 s: the pause cut at 3.85 s re-feeds from 1.85 s
@@ -267,7 +267,32 @@ fn reheard(dot: bool) -> String {
 }
 
 #[test]
-fn a_reheard_dot_inside_the_margin_ends_the_sentence() {
+fn a_reheard_dot_just_before_the_cut_ends_the_sentence() {
     assert_eq!(reheard(true), "Hello there done. Next words.");
     assert_eq!(reheard(false), "Hello there done next words.");
+}
+
+/// Live through a speaker: "…at 5 30" committed at a pause cut, then the
+/// stop's last decode re-heard the overlap and wrote the time anew, ending
+/// 0.2 s before the cut: "at 5 30 5.30", which no textual overlap
+/// check catches. After a pause cut only words past the cut are new.
+#[test]
+fn a_word_reheard_after_a_pause_cut_is_not_typed_twice() {
+    // voice 0–3.2 s, stop at 4.2 s: the pause cut at 3.85 s re-feeds from 1.85 s
+    let t = Timeline::new(&[("x", 0.0, 3.2)]);
+    let mut rec = FakeRecognizer::new(|pcm| {
+        let (start, dur) = (Timeline::offset(pcm), secs(pcm.len()));
+        let script: &[(&str, f32)] = if start == 0.0 {
+            &[(" Anna", 1.0), (" at", 2.0), (" 5", 2.6), (" 30", 3.1)]
+        } else {
+            &[(" at", 0.2), (" 5.30", 1.8)]
+        };
+        Ok(script
+            .iter()
+            .filter(|(_, e)| *e <= dur)
+            .map(|(w, e)| Token::new(w, *e))
+            .collect())
+    });
+    let (_, text) = run(&mut rec, &t.audio(4.2));
+    assert_eq!(text, "Anna at 5 30");
 }

@@ -7,9 +7,9 @@
 //! (≥ 0.5 s of silence, once it is ≥ 3 s long) or at the hard cap
 //! (`segment_max_s`). Its text is then *committed* — never touched again —
 //! and the last 2 s of audio are re-fed to the next segment, so words at the
-//! boundary are heard with context on both sides. Tokens inside that re-fed
-//! overlap duplicate committed text and are skipped by their end time; the
-//! few the lenient margin lets through are removed textually by `smart_join`.
+//! boundary are heard with context on both sides. Words of that re-fed
+//! overlap duplicate committed text and are skipped by their end time (up to
+//! the cut); `smart_join` still drops textual repeats at the seam.
 //!
 //! A pause cut fires 0.5 s into the pause, too early to know whether the
 //! model's "." is a sentence end or a hesitation: the dot is held back and
@@ -40,9 +40,6 @@ const SEGMENT_MIN: usize = 3 * SAMPLE_RATE;
 const SEGMENT_OVERLAP: usize = 2 * SAMPLE_RATE;
 /// A trailing "." after a shorter pause than this is hesitation, not a sentence end.
 const SENTENCE_PAUSE_MS: u32 = 1200;
-/// TDT timestamps are coarse (80 ms grid): a word counts if it ends later than
-/// `skip - 0.4 s`, so a real word right after the boundary is never dropped.
-const SKIP_MARGIN_S: f32 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SegConfig {
@@ -109,7 +106,13 @@ pub struct Segmenter {
     frame: Vec<f32>,
     /// The current segment, starting with the re-fed overlap.
     seg: Vec<f32>,
-    /// Words ending before this (seconds into `seg`) are overlap duplicates.
+    /// Words ending at or before this (seconds into `seg`) are the re-fed
+    /// overlap, already committed: the cut. A cap cut keeps its last 2 s
+    /// uncommitted, so there it is 0. A pause cut fires 0.5 s into silence, so
+    /// no new word ends before it; a 0.4 s margin before it let re-heard words
+    /// through, written anew and doubled ("at 5 30 5.30"). Lost instead: a soft
+    /// word the cut's decode missed and the next one hears, ending in those
+    /// 0.4 s — rare, and the duplicates were not.
     skip_s: f32,
     silence_ms: u32,
     /// A sentence dot stripped at a pause cut, fate undecided.
@@ -153,7 +156,7 @@ impl Segmenter {
         let chunk = std::mem::take(&mut self.pending);
         self.absorb(&chunk);
         self.decode(rec)?;
-        let hyp = self.text(self.skip_s - SKIP_MARGIN_S, f32::INFINITY);
+        let hyp = self.text(self.skip_s, f32::INFINITY);
         let target = smart_join(&self.committed, &stable_prefix(&self.prev_hyp, &hyp));
         self.prev_hyp = hyp;
         let mut out = vec![Out::Target(target)];
@@ -168,7 +171,7 @@ impl Segmenter {
         rest.extend_from_slice(tail);
         self.absorb(&rest);
         self.decode(rec)?;
-        let last = self.text(self.skip_s - SKIP_MARGIN_S, f32::INFINITY);
+        let last = self.text(self.skip_s, f32::INFINITY);
         let joined = smart_join(&self.committed, &last);
         // nothing new after the pause (at most a re-heard "done." the join
         // dropped as overlap): the recording ended on that sentence
@@ -225,9 +228,8 @@ impl Segmenter {
     /// The dot held back at a shorter pause, once a decode has words past
     /// the cut: the re-fed boundary word, now heard with what follows, keeps
     /// it as a whole-file decode would. Through a speaker "…a bottle of milk.
-    /// Then call…" lost its dot (and "Then" its capital) at a sub-1.2 s pause.
-    /// The cut itself, not the lenient bound: the re-heard "milk." ended 0.16 s
-    /// before it, inside the margin, and is no word after the pause.
+    /// Then call…" lost its dot (and "Then" its capital) at a sub-1.2 s pause;
+    /// the re-heard "milk." ended 0.16 s before the cut.
     fn recheck(&mut self) {
         if !self.words.iter().any(|w| w.end_s > self.skip_s) {
             return;
@@ -269,7 +271,7 @@ impl Segmenter {
         let upto = if pause { f32::INFINITY } else { secs(cut) };
         // the same lenient lower bound as the live text: anything that could
         // have been typed MUST be committed, or the final pass would delete it
-        let mut text = self.text(self.skip_s - SKIP_MARGIN_S, upto);
+        let mut text = self.text(self.skip_s, upto);
         if pause && text.ends_with('.') && !text.ends_with("..") {
             text.pop();
             text.truncate(text.trim_end().len());
