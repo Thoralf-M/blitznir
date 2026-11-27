@@ -339,6 +339,10 @@ impl Platform for Linux {
         self.shortcut(Keyboard::undo)
     }
 
+    fn watch_pinch(&self, _on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
+        Box::new(()) // winit reports no pinch on Linux
+    }
+
     /// As `undo`: Return where the focus is.
     fn send(&self, _f: &Focus) -> Result<bool> {
         self.shortcut(Keyboard::enter)

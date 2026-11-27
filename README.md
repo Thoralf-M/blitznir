@@ -40,7 +40,7 @@ One native Rust app with a menu-bar icon; its windows are drawn by [Freya](https
   a reasoning model think before it answers; off by default. Its thinking streams in, folded
   above the answer. One that loops or thinks past the token ceiling is answered without it.
   A cancelled or failed question stays in its chat, marked, with a Send again; Retry asks for a
-  new last answer. Images open large as attached (Fit, 1:1, wheel zoom, drag) and copy.
+  new last answer. Images open large as attached (Fit, 1:1, pinch or wheel zoom, drag) and copy.
 - **Vocabulary** ("o m l x" → oMLX, spellings kept); **History**; **Undo last replace**.
 - **Effects**: a beam (or lightning) onto the text, waves under dictation and coming answers.
 - **Settings** as a searchable form that saves itself, or as the raw `config.toml`, which

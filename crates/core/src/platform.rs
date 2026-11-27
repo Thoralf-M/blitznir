@@ -158,6 +158,10 @@ pub trait Platform: Send + Sync {
     /// sends what was dictated there. False = `f` never came back. Linux:
     /// where the focus is, as `undo`.
     fn send(&self, f: &Focus) -> Result<bool>;
+    /// The touchpad's pinches in our windows, each as a change of scale
+    /// (0.1 = 10 % larger), to `on`, on the UI thread, until the returned
+    /// guard drops. macOS only: Linux's winit reports no pinch.
+    fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any>;
     /// Run the region screenshot `cmd` with `{path}` replaced by `out`,
     /// shell-quoted (the data dir has a space on mac); false = the user cancelled.
     fn capture(&self, cmd: &str, out: &Path) -> Result<bool>;

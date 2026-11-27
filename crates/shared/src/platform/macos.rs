@@ -4,6 +4,7 @@ mod backspace;
 mod caret;
 mod focus;
 mod grants;
+mod pinch;
 mod tap;
 mod window;
 
@@ -340,6 +341,10 @@ impl Platform for Mac {
 
     fn refocus(&self, f: &Focus) -> bool {
         front(f)
+    }
+
+    fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
+        pinch::watch(on)
     }
 
     fn undo(&self, f: &Focus) -> Result<bool> {

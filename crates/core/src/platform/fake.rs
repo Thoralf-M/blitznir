@@ -185,6 +185,10 @@ impl Platform for FakePlatform {
         Ok(true)
     }
 
+    fn watch_pinch(&self, _on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
+        Box::new(())
+    }
+
     fn undo(&self, f: &Focus) -> Result<bool> {
         lock(&self.undone_in).push(*f);
         if let Some(before) = lock(&self.before_paste).take() {

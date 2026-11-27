@@ -41,9 +41,10 @@ ring = "0.17"
 # thread runs the main dispatch queue)
 dispatch2 = "0.3"
 objc2 = "0.6"
+block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "libc", "NSPasteboard", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder",
-    "NSBitmapImageRep", "NSImageRep",
+    "NSBitmapImageRep", "NSImageRep", "NSEvent", "block2", "objc2-core-foundation",
 ] }
 objc2-application-services = { version = "0.3", default-features = false, features = [
     "std", "HIServices", "AXUIElement", "AXError", "AXValue", "libc",

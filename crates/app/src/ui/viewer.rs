@@ -1,7 +1,8 @@
 //! An image shown large over the window, as attached (not as downscaled for
 //! the model). It opens fitted, never past its own size, and a fitted one
 //! follows the window's size; Fit, 1:1, − and +
-//! zoom it, the wheel zooms where the pointer is, a drag moves a zoomed one.
+//! zoom it, the wheel and a pinch zoom where the pointer is, a drag moves a
+//! zoomed one.
 //! Copy copies it; Close, a press beside it or Esc closes it. The geometry
 //! is core's picture.rs.
 
@@ -13,7 +14,7 @@ use super::{
 use crate::panel::{Panel, view::Shot};
 use blitznir_core::picture::{MAX_ZOOM, Picture};
 use freya::prelude::*;
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 /// Scroll to zoom: a factor of e for this many points of it.
 const WHEEL: f32 = 400.0;
@@ -94,6 +95,42 @@ fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut sho
         .child(bar)
 }
 
+/// A pinch zooms where the pointer is (macOS: the platform hands it on, as
+/// Freya drops it); the returned cell is to be told where the pointer is.
+fn use_pinch(panel: &Arc<Panel>, view: State<Picture>) -> Rc<Cell<Option<(f32, f32)>>> {
+    let pointer = use_hook(|| Rc::new(Cell::new(None)));
+    let at = pointer.clone();
+    use_hook(|| {
+        let pinch = move |by: f32| {
+            // not moved since the viewer opened: the room's middle
+            let (w, h) = view.peek().window;
+            let (x, y) = at.get().unwrap_or((w / 2.0, h / 2.0 + BAR));
+            let zoom = view.peek().zoom * (1.0 + by).max(0.1);
+            let next = view.peek().zoomed_at(zoom, (x, y - BAR));
+            let mut view = view; // a copy: the handler is Fn
+            view.set(next);
+        };
+        Rc::new(panel.watch_pinch(Box::new(pinch)))
+    });
+    pointer
+}
+
+/// The wheel (a touchpad's two-finger scroll) zooms where the pointer is.
+fn wheel(view: State<Picture>) -> impl FnMut(Event<WheelEventData>) + 'static {
+    move |e| {
+        let d = e.data();
+        let (x, y) = points(d.global_location);
+        let zoom = view.peek().zoom * (d.delta_y as f32 / WHEEL).exp();
+        let next = view.peek().zoomed_at(zoom, (x, y - BAR));
+        let mut view = view;
+        view.set(next);
+    }
+}
+
+fn points(at: CursorPoint) -> (f32, f32) {
+    (at.x as f32, at.y as f32)
+}
+
 /// The room under the bar's strip, clipping what is zoomed past it.
 fn below_bar(room: (f32, f32), image: Rect) -> Rect {
     rect()
@@ -120,6 +157,7 @@ impl Component for Viewer {
             let resized = view.peek().in_window(room);
             view.set(resized);
         }
+        let pointer = use_pinch(&panel, view);
         // the pointer where a drag began, and the pan then
         let mut drag = use_state(|| None::<(CursorPoint, (f32, f32))>);
         // a press begun on the image: its release beside it closes nothing
@@ -168,16 +206,9 @@ impl Component for Viewer {
                     shown.0.set(None);
                 }
             })
-            .on_wheel(move |e: Event<WheelEventData>| {
-                let d = e.data();
-                let at = d.global_location;
-                let factor = (d.delta_y as f32 / WHEEL).exp();
-                let next = view
-                    .peek()
-                    .zoomed_at(view.peek().zoom * factor, (at.x as f32, at.y as f32 - BAR));
-                view.set(next);
-            })
+            .on_wheel(wheel(view))
             .on_global_pointer_move(move |e: Event<PointerEventData>| {
+                pointer.set(Some(points(e.global_location())));
                 if let Some((from, pan)) = *drag.peek() {
                     let by = e.global_location() - from;
                     let next = view.peek().panned(pan, (by.x as f32, by.y as f32));

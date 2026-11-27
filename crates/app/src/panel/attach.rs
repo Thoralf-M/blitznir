@@ -96,6 +96,11 @@ impl Panel {
         }
     }
 
+    /// The image viewer's pinch zoom, while the returned guard lives.
+    pub fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
+        self.platform.watch_pinch(on)
+    }
+
     /// Attach `png` (downscaled, the original kept) for the next Return.
     fn add_image(&self, png: &[u8]) {
         let (png, full) = match downscale(png) {
