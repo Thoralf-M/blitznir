@@ -87,8 +87,10 @@ frame (glows are images made once); ≤ 30 fps while something moves, 10 idle, n
 
 ## Done means
 
-scripts/check.sh passes (fmt, clippy -D warnings, core and UI tests, app build, size gates),
-and for anything touching platform/, audio, stt or ui: the smoke list below, run by hand on the
+Before a commit (not after every change): scripts/check.sh passes (fmt, clippy -D warnings,
+core and UI tests, app build, size gates). While iterating, run only what the change touches
+(`cargo build`, `UI_ONLY=<name>`); the full suite takes minutes.
+Also before a commit, for anything touching platform/, audio, stt or ui: the smoke list below, run by hand on the
 OS you changed, is noted in the commit.
 
 ## Smoke list

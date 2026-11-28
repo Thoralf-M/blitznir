@@ -156,11 +156,14 @@ fn main() {
         return;
     };
     let proxy = LaunchProxy(event_loop.create_proxy());
-    for (name, test) in TESTS {
+    // UI_ONLY=<part of a name> runs only the tests named so
+    let only = std::env::var("UI_ONLY").unwrap_or_default();
+    let picked: Vec<_> = TESTS.iter().filter(|(n, _)| n.contains(&only)).collect();
+    for (name, test) in &picked {
         test(&proxy);
         println!("test {name} ... ok");
     }
-    println!("ui: {} passed", TESTS.len());
+    println!("ui: {} passed", picked.len());
 }
 
 /// The quick action shows the panel when its paste fails, without an open
