@@ -46,14 +46,32 @@ fn type_key(t: &mut TestingRunner, sent: &Sent, text: &str, modifiers: Modifiers
         modifiers,
     });
     settle(t);
-    for (key, code, modifiers) in sent.take() {
-        t.send_event(PlatformEvent::Keyboard {
-            name,
-            key,
-            code,
-            modifiers,
-        });
-        settle(t);
+    deliver(t, sent);
+}
+
+/// One key down, as the window gets it.
+fn press(t: &mut TestingRunner, text: &str) {
+    t.send_event(PlatformEvent::Keyboard {
+        name: KeyboardEventName::KeyDown,
+        key: Key::Character(text.into()),
+        code: Code::Unidentified,
+        modifiers: Modifiers::default(),
+    });
+}
+
+/// The keys sent again, delivered until none is left (one arriving can
+/// send those held behind it).
+fn deliver(t: &mut TestingRunner, sent: &Sent) {
+    while !sent.borrow().is_empty() {
+        for (key, code, modifiers) in sent.take() {
+            t.send_event(PlatformEvent::Keyboard {
+                name: KeyboardEventName::KeyDown,
+                key,
+                code,
+                modifiers,
+            });
+            settle(t);
+        }
     }
 }
 
@@ -78,4 +96,19 @@ pub fn typing_in_the_list_goes_to_the_composer(proxy: &LaunchProxy) {
     type_key(&mut t, &sent, ",", command);
     assert!(panel.ui().settings, "⌘, opened Settings");
     assert_eq!(panel.ui().composer.text, "hi", "and typed nothing");
+}
+
+/// "h" typed in the list goes out again; "i", typed before it is back,
+/// reaches the composer first and waits behind it (macOS CI typed "ih").
+pub fn a_key_typed_while_one_is_sent_again_stays_behind_it(proxy: &LaunchProxy) {
+    let (panel, mut t, sent) = chats_resending(proxy, "typing-overtake");
+    let first = panel.ui().chats[0].name.clone();
+    click_row(&mut t, &first);
+    press(&mut t, "h");
+    settle(&mut t);
+    assert_eq!(sent.borrow().len(), 1, "h went out again");
+    press(&mut t, "i"); // the composer has the keys: before h is back
+    settle(&mut t);
+    deliver(&mut t, &sent);
+    assert_eq!(panel.ui().composer.text, "hi");
 }

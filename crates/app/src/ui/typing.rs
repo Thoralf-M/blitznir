@@ -6,12 +6,19 @@
 //! to itself: text put in from here would leave the caret before it, and
 //! the next key would land in front. Keys typed meanwhile wait in line,
 //! the ones reaching the composer itself too (composer.rs), so none
-//! overtakes another.
+//! overtakes another: also not one sent again but not arrived yet (a key
+//! typed as they went out reached the composer first; macOS CI: "ih").
 
 use crate::panel::Panel;
 use freya::prelude::*;
 use freya_core::accessibility::ime::is_ime_role;
-use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// A key for the window again.
 pub type Typed = (Key, Code, Modifiers);
@@ -27,12 +34,17 @@ pub(super) struct TypeTo {
     composer: AccessibilityId,
     resend: Resend,
     held: Rc<RefCell<Vec<Typed>>>,
+    /// Sent again, not arrived yet, oldest first; when they went out.
+    flying: Rc<RefCell<(VecDeque<Typed>, Option<Instant>)>>,
 }
 
 /// The composer takes the focus within a frame or two; after this many
 /// frames (none in Settings) the keys are dropped.
 const FRAME: Duration = Duration::from_millis(16);
 const FRAMES: usize = 30;
+/// Keys sent again that have not arrived by then never will (the window
+/// went): the line behind them goes on.
+const LOST: Duration = Duration::from_millis(500);
 
 pub(super) fn use_type_to(panel: &Arc<Panel>, composer: AccessibilityId) {
     let panel = panel.clone();
@@ -43,6 +55,7 @@ pub(super) fn use_type_to(panel: &Arc<Panel>, composer: AccessibilityId) {
             composer,
             resend,
             held: Rc::default(),
+            flying: Rc::default(),
         }
     });
 }
@@ -72,14 +85,46 @@ fn has_keys(id: AccessibilityId) -> bool {
 }
 
 impl TypeTo {
-    /// A key reaching the composer while others still wait for it: in line
-    /// behind them (true), not typed now.
+    /// A key reaching the composer while others still wait for it or are
+    /// on their way: in line behind them (true), not typed now. One of
+    /// those on their way arriving is typed (false); the last of them
+    /// sends the line behind it.
     pub fn hold(&self, e: &KeyboardEventData) -> bool {
-        let waiting = !self.held.borrow().is_empty() && writes(e);
+        if !writes(e) {
+            return false;
+        }
+        let typed = (e.key.clone(), e.code, e.modifiers);
+        let mut flying = self.flying.borrow_mut();
+        if flying.1.is_some_and(|at| at.elapsed() > LOST) {
+            *flying = (VecDeque::new(), None);
+        }
+        if flying.0.front() == Some(&typed) {
+            flying.0.pop_front();
+            if flying.0.is_empty() {
+                flying.1 = None;
+                drop(flying);
+                // the composer has the keys already: what waited goes now
+                self.fly(self.held.take());
+            }
+            return false;
+        }
+        let waiting = !flying.0.is_empty() || !self.held.borrow().is_empty();
         if waiting {
-            (self.held.borrow_mut()).push((e.key.clone(), e.code, e.modifiers));
+            self.held.borrow_mut().push(typed);
         }
         waiting
+    }
+
+    /// Send `keys` again, in order, and expect them back.
+    fn fly(&self, keys: Vec<Typed>) {
+        if keys.is_empty() {
+            return;
+        }
+        let mut flying = self.flying.borrow_mut();
+        flying.0.extend(keys.iter().cloned());
+        flying.1 = Some(Instant::now());
+        drop(flying);
+        keys.into_iter().for_each(|k| (self.resend.0)(k));
     }
 
     /// The composer takes the focus and then `e`, after any held before it.
@@ -95,8 +140,7 @@ impl TypeTo {
             for _ in 0..FRAMES {
                 timer(FRAME).await;
                 if has_keys(me.composer) {
-                    let held = me.held.take();
-                    held.into_iter().for_each(|k| (me.resend.0)(k));
+                    me.fly(me.held.take());
                     return;
                 }
             }
