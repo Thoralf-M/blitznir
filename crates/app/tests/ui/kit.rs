@@ -257,8 +257,8 @@ fn serve(answer: impl Fn(TcpStream) + Send + Sync + 'static) -> String {
     url
 }
 
-/// Read a request to its end (headers, then Content-Length of body).
-fn read_request(s: &TcpStream) {
+/// Read a request to its end (headers, then Content-Length of body): its body.
+fn read_request(s: &TcpStream) -> String {
     let mut r = BufReader::new(s.try_clone().expect("the stream"));
     let mut len = 0;
     loop {
@@ -272,6 +272,7 @@ fn read_request(s: &TcpStream) {
     }
     let mut body = vec![0; len];
     let _ = r.read_exact(&mut body);
+    String::from_utf8_lossy(&body).into_owned()
 }
 
 const STREAM_HEAD: &str =
@@ -285,6 +286,19 @@ pub fn answering_endpoint(text: &'static str) -> String {
         let delta = format!(r#"{{"choices": [{{"delta": {{"content": "{text}"}}}}]}}"#);
         let _ = write!(s, "{STREAM_HEAD}data: {delta}\n\ndata: [DONE]\n\n");
     })
+}
+
+/// [`answering_endpoint`] that keeps every request's body.
+pub fn capturing_endpoint(text: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+    let bodies = Arc::new(Mutex::new(Vec::new()));
+    let kept = bodies.clone();
+    let url = serve(move |mut s| {
+        lock(&kept).push(read_request(&s));
+        // `text` has no quote or backslash to escape
+        let delta = format!(r#"{{"choices": [{{"delta": {{"content": "{text}"}}}}]}}"#);
+        let _ = write!(s, "{STREAM_HEAD}data: {delta}\n\ndata: [DONE]\n\n");
+    });
+    (url, bodies)
 }
 
 /// An endpoint that waits `first`, then streams `text` a word every `every`,

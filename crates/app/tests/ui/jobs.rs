@@ -246,3 +246,47 @@ pub fn a_cancelled_batch_rewrite_puts_the_dictation_in(proxy: &LaunchProxy) {
     });
     assert_eq!(lock(&platform.pasted_into).len(), 1, "once");
 }
+
+/// A rewrite of a selected prompt with a screenshot attached: the button's
+/// own prompt on the selection, with the image as context beside it.
+pub fn a_rewrite_with_an_image_keeps_the_buttons_prompt(proxy: &LaunchProxy) {
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(40, 20, image::Rgb([200, 120, 40]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("a PNG");
+    let mut platform = FakePlatform::new();
+    platform.editable = Some(true);
+    *lock(&platform.image) = Some(png);
+    let platform = Arc::new(platform);
+    let (url, bodies) = capturing_endpoint("A sharper prompt.");
+    let button = "[[actions]]\nlabel = \"Sharpen\"\nprompt = \"Sharpen this prompt.\\n{text}\"\n";
+    let cfg = blitznir_core::config::Config {
+        actions: blitznir_core::config::Config::parse(button)
+            .expect("a button")
+            .actions,
+        ..local_config(&url)
+    };
+    let panel = panel_over(proxy, "rewrite-image", &[], platform.clone(), cfg);
+    panel.open(
+        Mode::Rewrite,
+        Some("draw the button in the screenshot".into()),
+    );
+    wait_for("the selection", || panel.ui().selection.is_some());
+    panel.paste_image(true);
+    wait_for("the image attached", || panel.ui().images.len() == 1);
+    panel.run(Kind::Rewrite, 0);
+    wait_for("the paste", || !lock(&platform.pasted_into).is_empty());
+    let body = lock(&bodies).last().cloned().expect("the request");
+    assert!(
+        body.contains("Sharpen this prompt.\\ndraw the button in the screenshot"),
+        "the button's prompt on the selection: {body}"
+    );
+    assert!(
+        !body.contains("Read that text"),
+        "not read as the input: {body}"
+    );
+    assert!(
+        body.contains(r#""image_url":{"url":"data:image/"#),
+        "the image: {body}"
+    );
+}

@@ -56,9 +56,7 @@ fn prompts_are_verbatim() {
         IMAGE_TASK_TRANSCRIBE,
         block(&md, "## Image rewrite", "```text", 2)
     );
-    let suffix: String =
-        serde_json::from_str(&block(&md, "## Image rewrite", "```json", 0)).unwrap();
-    assert_eq!(IMAGE_SELECTION_SUFFIX, suffix);
+    assert_eq!(IMAGE_CONTEXT, block(&md, "## Image rewrite", "```text", 3));
 }
 
 #[test]
@@ -351,4 +349,29 @@ fn the_prompt_kept_is_the_one_sent_with_the_text_left_out() {
     );
     let seen = rewrite_prompt(&cfg, "", "", None, true);
     assert!(seen.starts_with("The attached image(s)") && !seen.contains("{text}"));
+}
+
+#[test]
+fn images_with_a_selection_are_context_for_the_rewrite() {
+    let cfg = Config::default();
+    let img = ["data:image/png;base64,AA".to_string()];
+    let (own, i) = ("Sharpen this prompt: {text}", Some("name the colours"));
+    let with = rewrite_body(&cfg, "m", "a red car", own, i, &img);
+    let without = rewrite_body(&cfg, "m", "a red car", own, i, &[]);
+    let plain = without["messages"][0]["content"].as_str().unwrap();
+    let content = &with["messages"][0]["content"];
+    assert_eq!(content[0]["text"], format!("{IMAGE_CONTEXT}\n\n{plain}"));
+    assert_eq!(content[1]["image_url"]["url"], img[0].as_str());
+    assert_eq!(
+        with["max_tokens"], without["max_tokens"],
+        "an edit's budget"
+    );
+    // the kept prompt says the same
+    let kept = |images| rewrite_prompt(&cfg, "a red car", "", None, images);
+    assert_eq!(kept(true), format!("{IMAGE_CONTEXT}\n\n{}", kept(false)));
+    // nothing selected: the image is what is read, the button's prompt unused
+    let reads = REWRITE_IMAGE_PROMPT.replace("{task}", IMAGE_TASK_TRANSCRIBE);
+    assert_eq!(rewrite_prompt(&cfg, " ", own, None, true), reads);
+    let alone = rewrite_body(&cfg, "m", "", own, None, &img);
+    assert_eq!(alone["messages"][0]["content"][0]["text"], reads.as_str());
 }

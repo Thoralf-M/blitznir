@@ -61,7 +61,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 84] = tests![
+const TESTS: [Test; 85] = tests![
     retry::a_translation_has_no_retry,
     retry::retry_replaces_the_last_answer,
     retry::a_chat_image_copies_and_shows_as_attached,
@@ -132,6 +132,7 @@ const TESTS: [Test; 84] = tests![
     jobs::a_job_started_mid_paste_stays_busy,
     jobs::a_slow_model_list_never_replaces_a_newer_one,
     jobs::a_rewrite_cut_short_by_a_new_open_keeps_its_prompt,
+    jobs::a_rewrite_with_an_image_keeps_the_buttons_prompt,
     jobs::a_failed_rewrite_keeps_its_prompt_a_cancelled_chat_turn_its_chat,
     jobs::a_saved_layout_reaches_the_platform_at_once,
     jobs::the_desktops_dark_preference_makes_the_panel_dark,

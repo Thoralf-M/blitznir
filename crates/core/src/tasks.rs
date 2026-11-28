@@ -94,7 +94,7 @@ TEXT:
 /// The chat's system message when nothing is selected (not overridable).
 pub const CHAT_PLAIN_SYSTEM: &str = "You are a helpful assistant. Answer the user's questions concisely, in the same language they use.";
 
-/// A rewrite whose input is (or includes) a picture of text.
+/// A rewrite with nothing selected: the image(s) hold the text to work on.
 pub const REWRITE_IMAGE_PROMPT: &str = "\
 The attached image(s) contain text — a screenshot, photo or scan. Read that \
 text carefully. {task}
@@ -102,8 +102,8 @@ Output ONLY the resulting text, as plain text: no commentary, no notes, no \
 headings, no options, and do not describe the image.";
 const IMAGE_TASK_INSTRUCTION: &str = "Then follow this instruction on it: \"{instruction}\".";
 const IMAGE_TASK_TRANSCRIBE: &str = "Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos — nothing else.";
-const IMAGE_SELECTION_SUFFIX: &str =
-    "\n\nTreat this selected text as further input, along with the image(s):\n";
+/// Before a rewrite of a selected text with image(s): context, not input.
+const IMAGE_CONTEXT: &str = "The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.";
 
 /// One cheap call decides the translate direction BEFORE translating: told
 /// "translate to the other language", a small model hands German back unchanged.
@@ -167,8 +167,9 @@ fn budget(base: usize, text: &str) -> usize {
 }
 
 /// What a rewrite asks and its answer's base budget: a button's `own`
-/// prompt ("" = [`REWRITE_PROMPT`], what Translate wraps), or read the
-/// image(s). What was typed goes into {instruction}, or after a prompt
+/// prompt ("" = [`REWRITE_PROMPT`], what Translate wraps) on the selected
+/// text, with any image(s) as [`IMAGE_CONTEXT`]; with nothing selected, read
+/// the image(s). What was typed goes into {instruction}, or after a prompt
 /// without one.
 fn rewrite_ask(
     cfg: &Config,
@@ -177,17 +178,13 @@ fn rewrite_ask(
     instruction: Option<&str>,
     images: bool,
 ) -> (String, usize) {
-    let own = own.trim();
-    if images {
+    if images && text.trim().is_empty() {
         let task = instruction.map_or(IMAGE_TASK_TRANSCRIBE.to_string(), |i| {
             IMAGE_TASK_INSTRUCTION.replace("{instruction}", i)
         });
-        let ask = REWRITE_IMAGE_PROMPT.replace("{task}", &task);
-        return match text {
-            "" => (ask, 4096),
-            t => (format!("{ask}{IMAGE_SELECTION_SUFFIX}{t}"), 4096),
-        };
+        return (REWRITE_IMAGE_PROMPT.replace("{task}", &task), 4096);
     }
+    let own = own.trim();
     // A prompt that works on the text (the Rewrite button's is REWRITE_PROMPT,
     // copied into config.toml; one without {text} gets it appended, see
     // fill) has nothing to work on: write instead. One built around
@@ -207,8 +204,11 @@ fn rewrite_ask(
         p.push_str("\n\nINSTRUCTION:\n{instruction}");
     }
     let i = instruction.unwrap_or_default();
-    let ask = fill(&p, &[("instruction", i), ("text", text)]);
-    (keep_spellings(cfg, ask), 1024)
+    let ask = keep_spellings(cfg, fill(&p, &[("instruction", i), ("text", text)]));
+    // images with a text: still an edit of the text, so an edit's budget
+    let sep = if images { "\n\n" } else { "" };
+    let context = if images { IMAGE_CONTEXT } else { "" };
+    (format!("{context}{sep}{ask}"), 1024)
 }
 
 fn given(instruction: Option<&str>) -> Option<&str> {

@@ -22,7 +22,7 @@ You are a helpful assistant. Answer the user's questions concisely, in the same 
 
 ## Image rewrite
 
-The prompt; `{task}` is one of the two blocks after it.
+Nothing selected: the image(s) are the input. `{task}` is one of the two blocks after it.
 
 ```text
 The attached image(s) contain text — a screenshot, photo or scan. Read that text carefully. {task}
@@ -41,10 +41,10 @@ The task without one:
 Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos — nothing else.
 ```
 
-Added before a selected text (JSON-escaped to show its newlines):
+With a selected text, the image(s) are context instead: this goes before the rewrite's own prompt.
 
-```json
-"\n\nTreat this selected text as further input, along with the image(s):\n"
+```text
+The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.
 ```
 
 ## Language check

@@ -210,7 +210,7 @@ impl Client {
     }
 
     /// Translate: ask which language `text` is in, then translate in that direction.
-    /// Images are read by the model; with no text there is nothing to ask.
+    /// Images are context for a text, else what is read; with no text there is nothing to ask.
     #[allow(clippy::too_many_arguments)] // one request's inputs, each distinct
     pub async fn translate(
         &self,

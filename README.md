@@ -31,7 +31,7 @@ One native Rust app with a menu-bar icon; its windows are drawn by [Freya](https
   the text offers your words back (**Revert**); in **Suggest** mode your words stay and it offers
   the rewrite; not automatic, it offers **Rewrite** at once. Two ⌘Z undo either.
 - **Rewrite in place**: select text, open the panel, press Return. An empty field cleans up the
-  text; an instruction ("shorter", "bullet points") does that. The result replaces the selection.
+  text; an instruction ("shorter") does that; attached images are context. It replaces the selection.
 - **Translate** between your two languages (German and English unless set), in place; **quick
   translate** by hotkey, or by a button over text you select with the mouse (opt-in, macOS).
 - **Buttons** with your own prompts (Summarize, Formal, …), each with an optional hotkey.
