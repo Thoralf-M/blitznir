@@ -326,16 +326,14 @@ pub fn a_rewrites_images_show_in_its_history_row(proxy: &LaunchProxy) {
     let p = panel.clone();
     let app = move || ui::app(p.clone());
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
-    settle(&mut t);
+    let thumbs = super::view::decoded(&mut t, 1);
     shot(&mut t, "history-image-row");
-    let thumbs = super::view::images(&t);
     assert_eq!(thumbs.len(), 1, "its thumbnail: {thumbs:?}");
     assert!(thumbs[0].height() <= 90.0, "a thumbnail");
     let thumb = thumbs[0];
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
-    settle(&mut t);
+    let large = super::view::decoded(&mut t, 2)[0];
     shot(&mut t, "history-image");
-    let large = super::view::images(&t)[0];
     assert_eq!(
         (large.width(), large.height()),
         (400.0, 300.0),

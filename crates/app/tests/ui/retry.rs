@@ -182,9 +182,8 @@ pub fn a_chat_image_copies_and_shows_as_attached(proxy: &LaunchProxy) {
     let app = move || ui::app(p.clone());
     // larger than the downscaled image: only the original fills it
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(1800.0, 1100.0), |_| {}, 1.0);
-    settle(&mut t);
+    let thumb = super::view::decoded(&mut t, 1)[0];
     shot(&mut t, "image-copy-chat");
-    let thumb = images(&t)[0];
     let corner = (
         f64::from(thumb.max_x()) - 12.0,
         f64::from(thumb.min_y()) + 12.0,

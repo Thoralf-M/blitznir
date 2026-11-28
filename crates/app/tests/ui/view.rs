@@ -61,6 +61,22 @@ pub fn images(t: &TestingRunner) -> Vec<Area> {
     all
 }
 
+/// The images on screen once at least `n` have decoded and stopped moving:
+/// decoding runs off the frame, and on CI's macOS runner a 2000 px PNG took
+/// longer than one [`settle`] (no image yet, index 0 out of bounds).
+pub fn decoded(t: &mut TestingRunner, n: usize) -> Vec<Area> {
+    let mut last = Vec::new();
+    for _ in 0..200 {
+        settle(t);
+        let all = images(t);
+        if all.len() >= n && all == last {
+            return all;
+        }
+        last = all;
+    }
+    panic!("{n} image(s) decoded, got {last:?}");
+}
+
 /// A drag from the chat's top held below the transcript scrolls it, and
 /// the selection grows with it down to the answer's last line.
 pub fn a_drag_past_the_bottom_scrolls_and_selects_on(proxy: &LaunchProxy) {
@@ -107,12 +123,10 @@ pub fn a_pressed_image_shows_large(proxy: &LaunchProxy) {
     let p = panel.clone();
     let app = move || ui::app(p.clone());
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
-    settle(&mut t);
-    let thumb = images(&t)[0];
+    let thumb = decoded(&mut t, 1)[0];
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
-    settle(&mut t);
+    let large = decoded(&mut t, 2)[0];
     shot(&mut t, "image-large");
-    let large = images(&t)[0];
     assert_eq!(
         (large.width(), large.height()),
         (400.0, 300.0),
@@ -123,8 +137,7 @@ pub fn a_pressed_image_shows_large(proxy: &LaunchProxy) {
     assert_eq!(images(&t).len(), 1, "closed: the thumbnail alone");
     assert!(panel.ui().shown, "Esc closed the image, not the panel");
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
-    settle(&mut t);
-    let large = images(&t)[0];
+    let large = decoded(&mut t, 2)[0];
     t.click_cursor((f64::from(large.center().x), f64::from(large.center().y)));
     settle(&mut t);
     assert_eq!(
@@ -148,11 +161,9 @@ pub fn a_pressed_image_shows_large(proxy: &LaunchProxy) {
     let p = panel.clone();
     let app = move || ui::app(p.clone());
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 2.0);
-    settle(&mut t);
-    let thumb = images(&t)[0];
+    let thumb = decoded(&mut t, 1)[0];
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
-    settle(&mut t);
-    let large = images(&t)[0];
+    let large = decoded(&mut t, 2)[0];
     assert_eq!(
         (large.width(), large.height()),
         (400.0, 300.0),

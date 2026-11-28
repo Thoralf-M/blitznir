@@ -260,4 +260,8 @@ impl Platform for Wayland {
     fn play_sound(&self, path: &Path) -> Result<Option<std::process::Child>> {
         self.inner.play_sound(path)
     }
+
+    fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
+        self.inner.watch_pinch(on)
+    }
 }
