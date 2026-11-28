@@ -105,7 +105,13 @@ pub fn a_key_typed_while_one_is_sent_again_stays_behind_it(proxy: &LaunchProxy) 
     let first = panel.ui().chats[0].name.clone();
     click_row(&mut t, &first);
     press(&mut t, "h");
-    settle(&mut t);
+    // out again once the composer has the focus: a frame or two, longer on CI
+    for _ in 0..100 {
+        settle(&mut t);
+        if !sent.borrow().is_empty() {
+            break;
+        }
+    }
     assert_eq!(sent.borrow().len(), 1, "h went out again");
     press(&mut t, "i"); // the composer has the keys: before h is back
     settle(&mut t);
