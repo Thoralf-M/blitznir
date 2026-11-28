@@ -122,7 +122,7 @@ impl Component for Row {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .spacing(4.0)
-            .padding((2.0, 2.0 + room::BAR, 2.0, 8.0))
+            .padding((1.0, 2.0 + room::BAR, 1.0, 8.0))
             .corner_radius(RADIUS)
             .a11y_id(a11y)
             .a11y_focusable(true)
@@ -268,9 +268,9 @@ fn search(p: &Palette, mut query: State<String>) -> Input {
     };
     Input::new(query)
         .a11y_id(nav.search_id)
-        // short: the long "Search chats and history" ran into the field's
-        // padding at the default width (it searches History too)
-        .placeholder("Search chats")
+        // no scope: "Search chats and history" ran into the field's padding
+        // at the default width, and "Search chats" hid that History is searched
+        .placeholder("Search")
         .width(Size::fill())
         .compact()
         .leading(icon(icons::SEARCH, p.muted, 13.0))

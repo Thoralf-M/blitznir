@@ -82,7 +82,7 @@ pub(super) fn fields(theme: &mut Theme, p: &Palette) {
     // 8 all round: the composer's wrapping copy (dictation.rs PAD) mirrors it
     theme.set("input_layout", layout(RADIUS, (8.0, 8.0)));
     // compact fields (the searches, a chat's title): the buttons' corners
-    theme.set("compact_input_layout", layout(RADIUS, (5.0, 10.0)));
+    theme.set("compact_input_layout", layout(RADIUS, (4.0, 10.0)));
     let editor = EditorTheme {
         background: p.field,
         text: p.fg,
