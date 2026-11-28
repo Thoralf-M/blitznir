@@ -5,6 +5,8 @@
 // a test runner's report is its output: the app's no-println rule is for the app
 #![allow(clippy::print_stdout)]
 
+#[path = "ui/arrows.rs"]
+mod arrows;
 #[path = "ui/buttons.rs"]
 mod buttons;
 #[path = "ui/chat.rs"]
@@ -19,6 +21,8 @@ mod find;
 mod jobs;
 #[path = "ui/kit.rs"]
 mod kit;
+#[path = "ui/look.rs"]
+mod look;
 #[path = "ui/pages.rs"]
 mod pages;
 #[path = "ui/quick.rs"]
@@ -37,6 +41,8 @@ mod side;
 mod suggest;
 #[path = "ui/thinking.rs"]
 mod thinking;
+#[path = "ui/typing.rs"]
+mod typing;
 #[path = "ui/view.rs"]
 mod view;
 
@@ -61,13 +67,21 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 86] = tests![
+const TESTS: [Test; 96] = tests![
+    arrows::the_arrows_step_through_the_chats,
+    arrows::a_tab_focused_row_steps_too,
+    arrows::history_rows_step_across_their_lists,
+    arrows::a_tab_focused_history_row_steps_from_itself,
+    typing::typing_in_the_list_goes_to_the_composer,
+    arrows::the_arrows_cross_between_chats_and_history,
     retry::a_translation_has_no_retry,
     retry::retry_replaces_the_last_answer,
+    retry::a_long_answer_copies_from_its_end,
     retry::a_chat_image_copies_and_shows_as_attached,
     side::the_edge_over_history_drags_its_share,
     side::second_list_under_chats,
     side::edge_stays_put,
+    side::a_row_stays_lit_over_its_name,
     view::a_double_click_selects_a_word_a_triple_its_paragraph,
     view::a_drag_selects_a_replacements_before_and_after,
     view::a_drag_in_shown_text_past_the_bottom_scrolls_and_selects_on,
@@ -141,13 +155,15 @@ const TESTS: [Test; 86] = tests![
     chat::a_selection_goes_with_its_chat,
     reasoning::an_answers_thinking_opens_and_folds_on_a_press,
     reasoning::opening_a_thinking_row_keeps_the_scroll,
-    reasoning::a_long_trace_scrolls_in_its_box_and_folds_from_its_end,
+    reasoning::a_long_trace_shows_whole_and_folds_from_its_end,
     reasoning::the_thinking_row_streams_live,
     buttons::the_buttons_row_unwraps_once_it_fits,
     pages::a_record_ends_with_settings,
     chat_find::find_in_a_chat_selects_each_match_in_view,
     chat_find::a_right_click_offers_copy_select_all_and_find,
     chat_find::the_bar_goes_with_its_chat_and_keeps_the_keys_typing,
+    chat_find::a_folded_thinking_trace_with_a_match_opens_marked,
+    look::the_key_screens_in_both_themes,
 ];
 
 fn main() {

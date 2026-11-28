@@ -10,7 +10,7 @@ use super::{
     icons::{self, icon, icon_button},
     keys::field_keys,
     select::Selectable,
-    style::{Look, Palette, button, pressable, use_palette},
+    style::{self, Look, Palette, button, font, pill, pressable, track, use_palette, weight},
 };
 use crate::panel::{Panel, form::Target, view::Ui};
 use blitznir_core::config::form::{self, Kind, Rows, SECTIONS, cards};
@@ -32,11 +32,10 @@ fn choice(
     text: &str,
     press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Rect {
-    let look = if on { Look::Default } else { Look::Plain };
     pressable(
-        button(p, look)
-            .padding((3.0, 10.0))
-            .child(label().text(text.to_string())),
+        pill(p, on)
+            .padding((2.0, 12.0))
+            .child(label().text(text.to_string()).font_weight(weight(on))),
         press,
     )
 }
@@ -108,17 +107,12 @@ impl Component for Edit {
         let field = |height: Option<f32>| {
             let input = Input::new(local)
                 .placeholder(example(target))
-                .placeholder_color(p.muted)
                 .width(Size::fill())
-                .background(p.field)
-                .focus_background(p.field)
                 .border_fill(if self.error.is_some() {
                     p.critical
                 } else {
                     p.line
                 })
-                .focus_border_fill(p.accent)
-                .color(p.fg)
                 .on_pre_key_down(keys);
             match height {
                 Some(h) => input.multiline(true).height(Size::px(h)).into_element(),
@@ -130,11 +124,9 @@ impl Component for Edit {
                 let on = self.value == "true";
                 let flip = panel.clone();
                 let set = move |v: bool| flip.form_set(target, v.to_string());
-                slim(Switch::new(WritableSetter::new(on, set))).into()
+                Switch::new(WritableSetter::new(on, set)).into()
             }
-            Kind::Choice(options) => rect()
-                .horizontal()
-                .spacing(4.0)
+            Kind::Choice(options) => track(&p)
                 .children(options.iter().map(|o| {
                     let pick = panel.clone();
                     choice(&p, self.value == *o, o, move |_| {
@@ -157,7 +149,7 @@ impl Component for Edit {
         let error = self
             .error
             .clone()
-            .map(|e| label().text(e).font_size(12.0).color(p.critical));
+            .map(|e| label().text(e).font_size(font::CAPTION).color(p.critical));
         // a switch, a choice or a slider is as wide as itself
         let own = matches!(target.kind(), Kind::Bool | Kind::Choice(_) | Kind::Percent);
         rect()
@@ -190,13 +182,13 @@ pub(super) fn title(p: &Palette, text: &str, help: &str) -> Rect {
     let name = Selectable::new()
         .span(text.to_string())
         .width(Size::fill())
-        .font_size(13.0)
+        .font_size(font::BASE_SIZE)
         .font_weight(FontWeight::SEMI_BOLD);
     let help = (!help.is_empty()).then(|| {
         Selectable::new()
             .span(help.to_string())
             .width(Size::fill())
-            .font_size(12.0)
+            .font_size(font::CAPTION)
             .color(p.muted)
     });
     rect()
@@ -207,12 +199,7 @@ pub(super) fn title(p: &Palette, text: &str, help: &str) -> Rect {
 }
 
 pub(super) fn card(p: &Palette) -> Rect {
-    rect()
-        .width(Size::fill())
-        .spacing(8.0)
-        .padding((10.0, 12.0))
-        .corner_radius(6.0)
-        .background(p.soft)
+    style::card(p).spacing(8.0).padding((10.0, 12.0))
 }
 
 pub(super) fn add(p: &Palette, panel: &Arc<Panel>, rows: Rows, text: &str) -> Rect {
@@ -233,7 +220,12 @@ pub(super) fn add(p: &Palette, panel: &Arc<Panel>, rows: Rows, text: &str) -> Re
 pub(super) fn table_error(p: &Palette, ui: &Ui, rows: Rows) -> Option<Label> {
     let id = format!("{rows:?}");
     let e = ui.form_error.as_ref().filter(|(at, _)| *at == id)?;
-    Some(label().text(e.1.clone()).font_size(12.0).color(p.critical))
+    Some(
+        label()
+            .text(e.1.clone())
+            .font_size(font::CAPTION)
+            .color(p.critical),
+    )
 }
 
 /// The OpenAI-compatible servers, a group each: its name and Remove, then
@@ -340,23 +332,10 @@ impl Component for Form {
                 rect()
                     .width(Size::fill())
                     .spacing(28.0)
-                    .padding((8.0, 4.0, 16.0, 0.0))
+                    // clear of the scrollbar on the right
+                    .padding((8.0, 12.0, 16.0, 0.0))
                     .maybe_child(none)
                     .children(pages.into_iter().map(page)),
             )
     }
-}
-
-/// A switch the height of a line of the form, not Freya's 48×28 one. The
-/// thumb's travel is what the track leaves inside its padding: 34 − 2·3 =
-/// 12 (toggled thumb) + 16 (its offset).
-fn slim(s: Switch) -> Switch {
-    s.width(34.)
-        .height(18.)
-        .padding(3.)
-        .thumb_size(10.)
-        .toggled_thumb_size(12.)
-        .pressed_thumb_size_offset(2.)
-        .thumb_offset(1.)
-        .toggled_thumb_offset(16.)
 }

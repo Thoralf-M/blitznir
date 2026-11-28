@@ -135,6 +135,37 @@ pub fn retry_replaces_the_last_answer(proxy: &LaunchProxy) {
     );
 }
 
+/// A long answer has a second Copy at its end, under its last line: it
+/// copies the whole answer, with no scrolling back up to its row.
+pub fn a_long_answer_copies_from_its_end(proxy: &LaunchProxy) {
+    let answer: String = (0..30).map(|i| format!("Para {i}.\n\n")).collect();
+    let mut chat = Chat::new();
+    chat.messages = vec![
+        message("user", "Thirty paragraphs?".into()),
+        message("assistant", answer.clone()),
+    ];
+    let fake = fake();
+    let cfg = local_config(&silent_endpoint());
+    let panel = panel_over(
+        proxy,
+        "copy-end",
+        std::slice::from_ref(&chat),
+        fake.clone(),
+        cfg,
+    );
+    panel.open_chat(&chat.id);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    let (_, last) = paragraph_with(&t, "Para 29.").expect("the last paragraph");
+    shot(&mut t, "copy-end");
+    let under = (last.min_x() - 8.0, last.max_y() + 12.0);
+    let copy = icon_with_tip(&mut t, under, "Copy").expect("a Copy under the last line");
+    t.click_cursor(copy);
+    wait_for("the copy", || fake.clipboard() == answer);
+}
+
 /// The pictures laid out (not the icons), largest first.
 fn images(t: &TestingRunner) -> Vec<Area> {
     let mut all = t.find_many(|node, e| {

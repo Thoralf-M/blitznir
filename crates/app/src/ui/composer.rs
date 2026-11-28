@@ -6,10 +6,12 @@ use super::{
     dictation::{Dictation, PAD, use_wave},
     icons::{self, icon, icon_button, icon_button_if},
     keys::{command, field_keys},
+    primary::action,
     select::Selectable,
-    style::{Look, Palette, button_if, pressable, use_palette},
+    style::{Look, Palette, button_if, card, font, pressable, use_palette},
     thumbs::{Shown, thumbs},
     tip::Tip,
+    typing::TypeTo,
 };
 use crate::panel::{
     Panel,
@@ -20,8 +22,17 @@ use freya::prelude::*;
 use std::sync::Arc;
 
 /// The composer's keys before the field sees them: false = not for the field.
-fn keys(panel: Arc<Panel>) -> impl FnMut(Event<KeyboardEventData>) -> bool + 'static {
+fn keys(
+    panel: Arc<Panel>,
+    typed: TypeTo,
+) -> impl FnMut(Event<KeyboardEventData>) -> bool + 'static {
     move |e: Event<KeyboardEventData>| {
+        // typed in a sidebar list, and others not here yet (typing.rs)
+        if typed.hold(&e) {
+            e.stop_propagation();
+            e.prevent_default();
+            return false;
+        }
         field_keys(&e, |e| match &e.key {
             Key::Named(NamedKey::Enter) if !e.modifiers.contains(Modifiers::SHIFT) => {
                 panel.submit();
@@ -133,7 +144,10 @@ fn buttons(p: &Palette, panel: &Arc<Panel>, ui: &Ui) -> Vec<Element> {
             (name.clone(), tip)
         };
         let act = panel.clone();
-        let b = pressable(text_button(p, look, text, idle), move |_| act.action(i));
+        let primary = look == Look::Default && idle;
+        let b = action(p, primary, text_button(p, look, text, idle), move |_| {
+            act.action(i);
+        });
         row.push(self::tip(tip, b).key(i).into());
     }
     let chat = panel.clone();
@@ -149,9 +163,15 @@ fn buttons(p: &Palette, panel: &Arc<Panel>, ui: &Ui) -> Vec<Element> {
             format!("Start a chat about the selection; what you typed is the first message{key}");
         ("Chat", tip)
     };
-    let b = pressable(text_button(p, look, label.into(), idle), move |_| {
-        chat.chat_clicked();
-    });
+    let primary = look == Look::Default && idle;
+    let b = action(
+        p,
+        primary,
+        text_button(p, look, label.into(), idle),
+        move |_| {
+            chat.chat_clicked();
+        },
+    );
     row.push(self::tip(tip, b).into());
     row
 }
@@ -240,7 +260,7 @@ fn tools(p: &Palette, panel: &Arc<Panel>, ui: &Ui) -> Rect {
 /// running, a confirmation, a warning; an error in red with an x.
 pub fn activity(p: &Palette, panel: &Arc<Panel>, s: &Strip) -> Rect {
     let color = match s.tone {
-        Tone::Quiet => p.muted,
+        Tone::Quiet => p.tertiary,
         Tone::Warn => p.warn,
         Tone::Error => p.critical,
     };
@@ -248,7 +268,7 @@ pub fn activity(p: &Palette, panel: &Arc<Panel>, s: &Strip) -> Rect {
     let text = Selectable::new()
         .span(s.text.clone())
         .width(Size::fill())
-        .font_size(12.0)
+        .font_size(font::CAPTION)
         .color(color);
     let close = (s.tone == Tone::Error).then(|| {
         let panel = panel.clone();
@@ -259,7 +279,7 @@ pub fn activity(p: &Palette, panel: &Arc<Panel>, s: &Strip) -> Rect {
         .horizontal()
         .cross_align(Alignment::Center)
         .spacing(4.0)
-        .padding((0.0, 14.0, 4.0, 16.0))
+        .padding((4.0, 14.0, 8.0, 16.0))
         .content(Content::flex())
         .child(rect().width(Size::flex(1.0)).child(text))
         .maybe_child(close)
@@ -270,7 +290,7 @@ pub fn activity(p: &Palette, panel: &Arc<Panel>, s: &Strip) -> Rect {
 const MIN_LINES: f32 = 1.0;
 const COMPOSER_LINES: f32 = 10.0;
 /// A line.
-const LINE: f32 = 18.0;
+const LINE: f32 = font::line(font::BASE_SIZE);
 
 /// The field's height for text `measured` tall: it grows to
 /// [`COMPOSER_LINES`], then the input scrolls itself.
@@ -325,13 +345,8 @@ impl Component for Composer {
             .placeholder(hint.clone())
             .width(Size::fill())
             .height(Size::px(tall))
-            .background(Color::TRANSPARENT)
-            .focus_background(Color::TRANSPARENT)
-            .border_fill(Color::TRANSPARENT)
-            .focus_border_fill(Color::TRANSPARENT)
-            .color(p.fg)
-            .placeholder_color(p.muted)
-            .on_pre_key_down(keys(panel.clone()));
+            .flat()
+            .on_pre_key_down(keys(panel.clone(), use_consume::<TypeTo>()));
         let large = use_consume::<Shown>();
         let attached = thumbs(&p, &ui.images, (&panel, true), large).map(|t| {
             rect()
@@ -346,13 +361,9 @@ impl Component for Composer {
             let (w, h) = (f64::from(a.width()), f64::from(a.height()));
             report.composer_at(blitznir_core::platform::Rect { x, y, w, h });
         };
-        rect()
-            .width(Size::fill())
+        card(&p)
             .margin((0.0, 12.0))
             .on_sized(at)
-            .corner_radius(10.0)
-            .border(Border::new().fill(p.line).width(1.0))
-            .background(p.field)
             .maybe_child(attached)
             .child(
                 rect()

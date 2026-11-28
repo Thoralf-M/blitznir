@@ -4,9 +4,10 @@
 //! Send, is what Return does where no button is marked.
 
 use super::{
-    form::{add, card, edit, table_error, title},
+    form::{add, edit, table_error, title},
     icons::{self, icon_button},
-    style::{Look, Palette, button, pressable, use_palette},
+    primary::action,
+    style::{Look, Palette, button, card, font, pressable, use_palette},
     tip::Tip,
 };
 use crate::panel::{
@@ -45,7 +46,7 @@ fn radio(
         .corner_radius(7.0)
         .border(
             Border::new()
-                .fill(if on { p.accent } else { p.muted })
+                .fill(if on { p.mark } else { p.muted })
                 .width(1.5),
         )
         .main_align(Alignment::Center)
@@ -55,7 +56,7 @@ fn radio(
                 .width(Size::px(7.0))
                 .height(Size::px(7.0))
                 .corner_radius(3.5)
-                .background(p.accent)
+                .background(p.mark)
         }));
     let b = pressable(button(p, Look::Tool).padding(4.0).child(dot), press);
     rect()
@@ -102,12 +103,15 @@ fn line(p: &Palette, (h, lw): (f32, f32), last: bool, cells: [Option<Element>; 5
         .child(cell(p, Size::px(TRASH_W + 4.0), h, 2.0, true).maybe_child(end))
 }
 
-/// Row heights: up to three lines of 12 pt text (the head, Chat / Send), a field.
+/// Row heights: up to three lines of caption text (the head, Chat / Send), a field.
 const HEAD_H: f32 = 52.0;
 const ROW_H: f32 = 40.0;
 
 fn small(p: &Palette, text: impl Into<String>) -> Label {
-    label().text(text.into()).font_size(12.0).color(p.muted)
+    label()
+        .text(text.into())
+        .font_size(font::CAPTION)
+        .color(p.muted)
 }
 
 fn column_head(p: &Palette, text: String, tip: &str) -> Element {
@@ -183,8 +187,8 @@ fn preview(
     let first = prompt.trim().lines().next().unwrap_or_default().to_string();
     let text = label()
         .text(first)
-        .font_size(12.0)
-        .color(if open { p.fg } else { p.muted })
+        .font_size(font::CAPTION)
+        .color(if open { p.accent_text } else { p.muted })
         .max_lines(1)
         .text_overflow(TextOverflow::Ellipsis);
     let b = button(p, if open { Look::Default } else { Look::Plain })
@@ -196,7 +200,9 @@ fn preview(
     } else {
         "Open the prompt to edit it"
     };
-    Tip::new(tip).child(pressable(b, press)).into_element()
+    Tip::new(tip)
+        .child(action(p, open, b, press))
+        .into_element()
 }
 
 /// Why a Return pick was refused.
@@ -205,7 +211,12 @@ fn pick_error(p: &Palette, ui: &Ui) -> Option<Label> {
     let picked = |at: &str| at.ends_with(".enter") || at.ends_with(".chat_enter");
     (ui.form_error.as_ref())
         .filter(|(at, _)| at.starts_with(&id) && picked(at))
-        .map(|(_, e)| label().text(e.clone()).font_size(12.0).color(p.critical))
+        .map(|(_, e)| {
+            label()
+                .text(e.clone())
+                .font_size(font::CAPTION)
+                .color(p.critical)
+        })
 }
 
 /// Button `i`'s prompt, large, under the table, and its hotkey.
@@ -308,17 +319,17 @@ impl Component for Buttons {
             pick(enter_col, None, format!("{RET} starts a chat")),
             pick(chat_col, None, format!("{RET} in a chat sends the message")),
         );
-        let table = rect()
-            .width(Size::fill())
-            .corner_radius(6.0)
+        let table = card(&p)
             .overflow(Overflow::Clip)
-            .border(Border::new().fill(p.line).width(1.0))
             .on_sized(move |e: Event<SizedEventData>| wide.set_if_modified(e.area.width()))
             .child(head(&p, lw))
             .children(rows.iter().enumerate().map(row))
             .child(chat);
         let editing = open().filter(|i| *i < rows.len());
-        card(&p)
+        // the table is the card: no second edge round it
+        rect()
+            .width(Size::fill())
+            .spacing(8.0)
             .child(table)
             .maybe_child(pick_error(&p, &ui))
             .maybe_child(table_error(&p, &ui, Rows::Actions))

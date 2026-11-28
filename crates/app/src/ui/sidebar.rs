@@ -15,7 +15,7 @@
 use super::{
     icons::{self, icon, icon_button},
     section::{Section, history_heading},
-    style::{Palette, press_keys, ring, selectable_line, use_palette},
+    style::{Palette, RADIUS, font, press_keys, ring, row_ink, selectable_line, use_palette},
     tip::Tip,
 };
 use crate::panel::{
@@ -43,7 +43,7 @@ struct Tool {
 
 /// A list row: an optional icon, its name, a note (when, how many), and in
 /// the note's place its icon buttons while hovered or open (Tab, Return
-/// opens a row, then Tab reaches them); hover and "open" shade it.
+/// opens a row, then Tab reaches them); hover shades it, "open" a step more.
 #[derive(PartialEq)]
 struct Row {
     lead: Option<&'static [u8]>,
@@ -77,11 +77,10 @@ impl Component for Row {
         // focusable: Tab reaches a row, Return or Space presses it
         let a11y = use_a11y();
         let keyed = use_focus(a11y)() == Focus::Keyboard;
-        let shade = self.on || hover() || keyed;
         let name =
             selectable_line(self.name.clone()).color(if self.strong { p.fg } else { p.muted });
         let before = self.before.clone().map(|(b, struck)| {
-            let line = selectable_line(b).font_size(11.0).color(p.muted);
+            let line = selectable_line(b).font_size(font::OVERLINE).color(p.muted);
             if struck {
                 line.text_decoration(TextDecoration::LineThrough)
             } else {
@@ -123,15 +122,17 @@ impl Component for Row {
             .content(Content::flex())
             .cross_align(Alignment::Center)
             .spacing(4.0)
-            .padding((1.0, 1.0, 1.0, 6.0))
-            .corner_radius(5.0)
+            .padding((2.0, 2.0 + room::BAR, 2.0, 8.0))
+            .corner_radius(RADIUS)
             .a11y_id(a11y)
             .a11y_focusable(true)
             .a11y_role(AccessibilityRole::ListItem)
-            .background(if shade { p.soft } else { Color::TRANSPARENT })
+            .background(row_ink(&p, self.on, hover() || keyed))
             .maybe(keyed, |r| r.border(ring(&p)))
-            .on_pointer_enter(move |_| hover.set(true))
-            .on_pointer_leave(move |_| hover.set(false))
+            // over and out, not enter and leave: those fire as the pointer
+            // crosses onto the selectable name, which then unlit the row
+            .on_pointer_over(move |_| hover.set_if_modified(true))
+            .on_pointer_out(move |_| hover.set_if_modified(false))
             .on_press(self.press.clone())
             .on_key_down(press_keys(self.press.clone()))
             .maybe_child(self.lead.map(|src| icon(src, p.muted, 13.0)))
@@ -139,7 +140,7 @@ impl Component for Row {
             .maybe_child((!tooled).then(|| {
                 label()
                     .text(self.note.clone())
-                    .font_size(11.0)
+                    .font_size(font::OVERLINE)
                     .color(p.muted)
             }))
             .children(tools)
@@ -165,9 +166,13 @@ fn cut(text: &str) -> String {
     format!("{short}{more}")
 }
 
+/// The panel, and the keys' holder of the rows' list (step.rs).
+type Told<'a> = (&'a Arc<Panel>, &'a step::Steps);
+
 /// History rows of one kind, with their index in the whole list: a press
-/// reads the row in the transcript; the icons copy it and write it out.
-fn entries(panel: &Arc<Panel>, ui: &Ui, rows: &[(usize, &HistoryItem)]) -> Vec<Element> {
+/// reads the row in the transcript and gives History the keys, for the
+/// arrows (step.rs); the icons copy it and write it out.
+fn entries(ui: &Ui, rows: &[(usize, &HistoryItem)], (panel, steps): Told) -> Vec<Element> {
     let reading = ui.about.as_ref().filter(|_| view::viewing(ui));
     let row = |(i, r): &(usize, &HistoryItem)| {
         let unanswered = r.unanswered();
@@ -176,7 +181,7 @@ fn entries(panel: &Arc<Panel>, ui: &Ui, rows: &[(usize, &HistoryItem)]) -> Vec<E
         let more = if cut60.len() < words.len() { "…" } else { "" };
         let said = format!("Copied: {cut60}{more}");
         let (open, copy, out) = (panel.clone(), panel.clone(), panel.clone());
-        let (text, text2, i) = (r.text.clone(), r.text.clone(), *i);
+        let (text, text2, i, list) = (r.text.clone(), r.text.clone(), *i, steps.clone());
         let replaced = r.kind() == HistoryKind::Replacement;
         let tip = replaced.then(|| {
             let before = r.original.as_deref().unwrap_or("(nothing was selected)");
@@ -192,7 +197,7 @@ fn entries(panel: &Arc<Panel>, ui: &Ui, rows: &[(usize, &HistoryItem)]) -> Vec<E
             tip: "Write out: paste it into the app you came from",
             press: EventHandler::new(move |_| out.write_out(Some(text2.clone()))),
         };
-        Row {
+        let row = Row {
             lead: (!r.images.is_empty()).then_some(icons::IMAGE), // sent with images
             before: (r.original.as_deref())
                 .filter(|o| !o.is_empty())
@@ -209,17 +214,22 @@ fn entries(panel: &Arc<Panel>, ui: &Ui, rows: &[(usize, &HistoryItem)]) -> Vec<E
             } else {
                 vec![copy, out]
             },
-            press: EventHandler::new(move |_| open.open_recent(i)),
-        }
-        .into_element()
+            press: EventHandler::new(move |_| {
+                open.open_recent(i);
+                list.pressed(&step::history_key(i));
+            }),
+        };
+        steps.row(&step::history_key(i), row.into_element())
     };
     rows.iter().map(row).collect()
 }
 
-fn chats(panel: &Arc<Panel>, ui: &Ui, rows: &[&ChatRow]) -> Vec<Element> {
+/// Chat rows: a press opens the chat and gives the list the key focus,
+/// for the arrows (step.rs).
+fn chats(panel: &Arc<Panel>, ui: &Ui, rows: &[&ChatRow], steps: &step::Steps) -> Vec<Element> {
     let row = |r: &&ChatRow| {
-        let (open, id) = (panel.clone(), r.id.clone());
-        Row {
+        let (open, id, list) = (panel.clone(), r.id.clone(), steps.clone());
+        let row = Row {
             lead: Some(icons::CHAT),
             before: None,
             name: if r.name.is_empty() {
@@ -232,9 +242,12 @@ fn chats(panel: &Arc<Panel>, ui: &Ui, rows: &[&ChatRow]) -> Vec<Element> {
             on: ui.chatting && r.id == ui.chat_id && !view::viewing(ui),
             tip: None,
             tools: vec![],
-            press: EventHandler::new(move |_| open.open_chat(&id)),
-        }
-        .into_element()
+            press: EventHandler::new(move |_| {
+                open.open_chat(&id);
+                list.pressed(&step::chat_key(&id));
+            }),
+        };
+        steps.row(&step::chat_key(&r.id), row.into_element())
     };
     rows.iter().map(row).collect()
 }
@@ -255,16 +268,12 @@ fn search(p: &Palette, mut query: State<String>) -> Input {
     };
     Input::new(query)
         .a11y_id(nav.search_id)
-        .placeholder("Search chats and history")
+        // short: the long "Search chats and history" ran into the field's
+        // padding at the default width (it searches History too)
+        .placeholder("Search chats")
         .width(Size::fill())
         .compact()
         .leading(icon(icons::SEARCH, p.muted, 13.0))
-        .background(p.field)
-        .focus_background(p.field)
-        .border_fill(p.line)
-        .focus_border_fill(p.accent)
-        .color(p.fg)
-        .placeholder_color(p.muted)
         .on_pre_key_down(keys)
 }
 
@@ -313,15 +322,17 @@ impl Component for Sidebar {
             .filter(|c| c.haystack.contains(&q))
             .collect();
         let none = |text| if found { "No matches" } else { text };
+        let steps = step::use_steps();
         let rows = |found: &[(usize, &HistoryItem)], text| {
-            or_none(&p, entries(&panel, &ui, found), none(text))
+            or_none(&p, entries(&ui, found, (&panel, &steps)), none(text))
         };
         let said_rows = rows(&said, "Dictations show up here.");
         let replaced_rows = rows(
             &replaced,
             "Rewrites, translations and write-outs show up here.",
         );
-        let chat_rows = or_none(&p, chats(&panel, &ui, &talks), none("No saved chats yet."));
+        let chat_rows = chats(&panel, &ui, &talks, &steps);
+        let chat_rows = or_none(&p, chat_rows, none("No saved chats yet."));
         // a search opens every list: no match hides in a folded one
         let closed = |l: List| !found && ui.closed.iter().any(|c| c == list_name(l));
         let (dict, repl) = (
@@ -344,20 +355,22 @@ impl Component for Sidebar {
             closed: closed(kind),
             held: found,
         };
+        let list = |rows, n| list(rows, cap, (laid.clone(), n), steps.history_scroll(n));
+        let shown = talks.iter().map(|c| c.id.clone()).filter(|_| chats_open);
+        let lists_of = ([&said[..], &replaced[..]], shows);
+        let seq = steps.seq((&panel, &ui), shown.collect(), lists_of, &laid);
         let lists = history.then(|| {
-            rect()
+            let lists = rect()
                 .width(Size::fill())
                 .padding((0.0, 0.0, 0.0, 10.0))
                 .child(section(dict, "Dictations", said.len(), said_all))
-                .maybe_child((!closed(dict)).then(|| list(said_rows, cap, (laid.clone(), 0))))
+                .maybe_child(shows[0].then(|| list(said_rows, 0)))
                 .child(section(repl, "Replacements", replaced.len(), replaced_all))
-                .maybe_child((!closed(repl)).then(|| list(replaced_rows, cap, (laid.clone(), 1))))
+                .maybe_child(shows[1].then(|| list(replaced_rows, 1)));
+            steps.history(&seq, lists)
         });
         // the chats take the room; History waits at the bottom
-        let chats_list = room::chats_list(
-            chat_rows.into_iter().filter(|_| chats_open).collect(),
-            &laid,
-        );
+        let chats_list = steps.chats(&seq, chat_rows.into_iter().filter(|_| chats_open).collect());
         let heading = history_heading(
             &p,
             &panel,
@@ -380,5 +393,6 @@ impl Component for Sidebar {
 }
 
 mod room;
+mod step;
 #[cfg(test)]
 mod tests;

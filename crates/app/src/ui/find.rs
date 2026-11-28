@@ -4,7 +4,7 @@
 use freya::{code_editor::CodeEditorData, prelude::*, text_edit::TextEditor};
 
 /// The editor's line height: CodeEditor's default 1.4 of the font size.
-const LINE: f32 = (super::settings::FONT_SIZE * 1.4) as i32 as f32;
+const LINE: f32 = super::style::font::line(super::style::font::CODE);
 
 /// Where `query` occurs in `text`, ignoring ASCII case, as byte ranges
 /// (ASCII lowering keeps every byte where it was).

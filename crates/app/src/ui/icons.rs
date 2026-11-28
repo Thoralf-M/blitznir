@@ -83,9 +83,9 @@ pub const THINK_OFF: &[u8] = svg!(
 );
 pub const BACK: &[u8] = svg!(r#"<path d="M19 12H5M11 18l-6-6 6-6"/>"#);
 // A sidebar section shown, and folded away.
-pub const OPEN: &[u8] = svg!(r#"<path d="M7 10l5 5 5-5"/>"#);
-pub const UP: &[u8] = svg!(r#"<path d="M7 14l5-5 5 5"/>"#);
-pub const SHUT: &[u8] = svg!(r#"<path d="M10 7l5 5-5 5"/>"#);
+pub const OPEN: &[u8] = svg!(r#"<path d="M7 9.5l5 5 5-5"/>"#);
+pub const UP: &[u8] = svg!(r#"<path d="M7 14.5l5-5 5 5"/>"#);
+pub const SHUT: &[u8] = svg!(r#"<path d="M9.5 7l5 5-5 5"/>"#);
 
 pub fn icon(src: &'static [u8], color: Color, size: f32) -> SvgViewer {
     SvgViewer::new(src)

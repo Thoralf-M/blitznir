@@ -12,6 +12,7 @@ pub mod keys;
 pub mod llm;
 pub mod markdown;
 pub mod mic_watch;
+pub mod nav;
 pub mod picture;
 pub mod platform;
 pub mod segmenter;

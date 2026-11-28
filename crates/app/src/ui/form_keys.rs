@@ -6,7 +6,8 @@
 
 use super::{
     keys::field_keys,
-    style::{Look, Palette, button, pressable, use_palette},
+    primary::action,
+    style::{Look, Palette, button, font, use_palette},
 };
 use crate::panel::{Panel, form::Target, view::Ui};
 use freya::prelude::*;
@@ -29,11 +30,7 @@ impl Component for KeysInput {
         let recording = ui.read().recording.filter(|(t, _)| *t == target);
         let input = Input::new(self.local)
             .width(Size::flex(1.0))
-            .background(p.field)
-            .focus_background(p.field)
             .border_fill(if self.error { p.critical } else { p.line })
-            .focus_border_fill(p.accent)
-            .color(p.fg)
             .on_pre_key_down(move |e: Event<KeyboardEventData>| {
                 // recording: the listener has the key, the field types nothing
                 if recording.is_some() {
@@ -52,7 +49,7 @@ impl Component for KeysInput {
             } else {
                 "Press the key: a modifier (used by double-tapping) or an F-key"
             };
-            label().text(text).font_size(12.0).color(p.muted)
+            label().text(text).font_size(font::CAPTION).color(p.muted)
         });
         rect()
             .width(Size::fill())
@@ -75,16 +72,14 @@ fn record_button(
     p: &Palette,
     on: bool,
     press: impl FnMut(Event<PressEventData>) + 'static,
-) -> Rect {
+) -> Element {
     let (look, text) = if on {
         (Look::Default, "Cancel")
     } else {
         (Look::Plain, "Record")
     };
-    pressable(
-        button(p, look)
-            .padding((3.0, 10.0))
-            .child(label().text(text)),
-        press,
-    )
+    let b = button(p, look)
+        .padding((3.0, 10.0))
+        .child(label().text(text));
+    action(p, on, b, EventHandler::new(press))
 }

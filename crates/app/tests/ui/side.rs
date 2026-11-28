@@ -181,3 +181,43 @@ pub fn edge_stays_put(proxy: &LaunchProxy) {
         "a row shows: {row:?}"
     );
 }
+
+/// The frame's colour at `(x, y)`.
+fn pixel(t: &mut TestingRunner, (x, y): (f32, f32)) -> [u8; 4] {
+    let png = t.render();
+    let img = image::load_from_memory(png.as_bytes()).expect("the frame");
+    img.to_rgba8().get_pixel(x as u32, y as u32).0
+}
+
+/// A chat row stays lit while the pointer is on its name (selectable text)
+/// as well as beside it, and the open chat's row is lit apart from a
+/// hovered one.
+pub fn a_row_stays_lit_over_its_name(proxy: &LaunchProxy) {
+    let chats: Vec<Chat> = ["Open one", "Other one"]
+        .iter()
+        .map(|n| {
+            let mut c = Chat::new();
+            c.name = (*n).into();
+            c.messages = vec![message("user", "hi".into())];
+            c
+        })
+        .collect();
+    let panel = panel(proxy, "row-hover", &chats);
+    panel.open_chat(&chats[0].id);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    let (_, name) = paragraph_with(&t, "Other one").expect("the other row");
+    // inside the row, left of its name: its fill shows there
+    let edge = (name.min_x() - 4.0, name.center().y);
+    let bare = pixel(&mut t, edge);
+    t.move_cursor((f64::from(name.center().x), f64::from(name.center().y)));
+    settle(&mut t);
+    let over_name = pixel(&mut t, edge);
+    shot(&mut t, "row-hover-name");
+    assert_ne!(bare, over_name, "lit with the pointer on its name");
+    let (_, open) = paragraph_with(&t, "Open one").expect("the open row");
+    let open_fill = pixel(&mut t, (open.min_x() - 4.0, open.center().y));
+    assert_ne!(open_fill, over_name, "open and hovered differ");
+}

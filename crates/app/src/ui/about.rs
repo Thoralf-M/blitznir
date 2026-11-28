@@ -3,8 +3,9 @@
 
 use super::{
     form::card,
+    primary::Primary,
     select::Selectable,
-    style::{Look, Palette, button_if, pressable},
+    style::{Look, Palette, button_if, font, pressable},
 };
 use crate::panel::{Panel, updates::Updates};
 use freya::prelude::*;
@@ -14,7 +15,8 @@ use std::sync::Arc;
 /// in a plain `cargo build`.
 const COMMIT: Option<&str> = option_env!("BLITZNIR_COMMIT");
 
-/// A small blank line between the card's groups.
+/// A small blank line between the card's groups: spacing set as a
+/// newline's size, not text, so not a role of the type scale.
 fn gap() -> Span<'static> {
     Span::new("\n").font_size(5.0)
 }
@@ -22,7 +24,7 @@ fn gap() -> Span<'static> {
 /// A group's heading inside the card's text, as `head` draws one.
 fn heading(p: &Palette, text: &str) -> Span<'static> {
     Span::new(format!("{text}\n"))
-        .font_size(11.0)
+        .font_size(font::OVERLINE)
         .font_weight(FontWeight::SEMI_BOLD)
         .color(p.muted)
 }
@@ -58,7 +60,7 @@ fn updates(p: &Palette, panel: &Arc<Panel>, now: &Updates) -> Rect {
             let (open, url) = (panel.clone(), url.clone());
             let link = button_if(p, Look::Default, true)
                 .child(label().text(format!("Blitznir {version} is out: open its page")));
-            Some(pressable(link, move |_| open.open_link(&url)).into())
+            Some(Primary::new(p, link, move |_| open.open_link(&url)).into())
         }
     };
     rect()
@@ -83,7 +85,7 @@ pub fn about(p: &Palette, panel: &Arc<Panel>, now: &Updates, data: String) -> Re
         .width(Size::fill())
         .span(
             Span::new("About\n")
-                .font_size(15.0)
+                .font_size(font::SUBTITLE)
                 .font_weight(FontWeight::BOLD),
         )
         .span(gap())

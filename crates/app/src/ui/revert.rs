@@ -11,9 +11,10 @@
 
 use super::{
     icons::{self, icon_button},
+    primary::Primary,
     section::choice,
     select::Selectable,
-    style::{self, Look, Palette, button, head, pressable},
+    style::{self, Look, Palette, button, font, head, pressable, track},
 };
 use crate::panel::Panel;
 use blitznir_core::platform::Rect;
@@ -90,7 +91,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         .cross_align(Alignment::Center)
         .child(rect().width(Size::flex(1.0)).child(head(&p, title)))
         .child(close);
-    let action = button(&p, Look::Plain)
+    let action = button(&p, Look::Default)
         .padding((2.0, 12.0))
         .child(label().text(act));
     let translation = matches!(shown.kind, BoxKind::Translation { .. });
@@ -110,7 +111,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         .content(Content::flex())
         .cross_align(Alignment::Center)
         .spacing(10.0)
-        .child(pressable(action, move |_| match shown.kind {
+        .child(Primary::new(&p, action, move |_| match shown.kind {
             BoxKind::Translation { .. } => acts.copy_offer(),
             BoxKind::Later => acts.rewrite_offered(),
             BoxKind::Revert | BoxKind::Suggest => acts.revert(),
@@ -122,7 +123,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
             rect().width(Size::flex(1.0)).child(
                 label()
                     .text(keeps)
-                    .font_size(11.0)
+                    .font_size(font::OVERLINE)
                     .color(p.muted)
                     .max_lines(1)
                     .text_overflow(TextOverflow::Ellipsis),
@@ -132,7 +133,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         .expanded()
         .background(p.bg)
         .color(p.fg)
-        .font_size(12.0)
+        .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
         .padding(10.0)
         .spacing(6.0)
@@ -159,7 +160,7 @@ fn pick(p: &Palette, panel: Arc<Panel>) -> Element {
         .expanded()
         .background(p.bg)
         .color(p.fg)
-        .font_size(12.0)
+        .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
         .main_align(Alignment::Center)
         .cross_align(Alignment::Center)
@@ -199,13 +200,21 @@ fn next_time(p: &Palette, panel: Arc<Panel>, mut replaces: State<bool>) -> Eleme
             panel.set_rewrite_replaces(on);
         }
     };
-    let look = |on: bool| if on { Look::Plain } else { Look::Tool };
+    let look = |on: bool| if on { Look::Picked } else { Look::Tool };
     rect()
         .horizontal()
         .cross_align(Alignment::Center)
-        .spacing(4.0)
-        .child(label().text("Next time:").font_size(11.0).color(p.muted))
-        .child(choice(p, look(replaces()), "Replace", switch(true)))
-        .child(choice(p, look(!replaces()), "Suggest", switch(false)))
+        .spacing(6.0)
+        .child(
+            label()
+                .text("Next time:")
+                .font_size(font::OVERLINE)
+                .color(p.muted),
+        )
+        .child(
+            track(p)
+                .child(choice(p, look(replaces()), "Replace", switch(true)))
+                .child(choice(p, look(!replaces()), "Suggest", switch(false))),
+        )
         .into_element()
 }

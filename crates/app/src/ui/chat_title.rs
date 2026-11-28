@@ -6,7 +6,7 @@ use super::{
     icons::{self, icon_button, icon_button_if},
     keys::field_keys,
     section::choice,
-    style::{Look, Palette, selectable_line, use_palette},
+    style::{Look, Palette, font, selectable_line, use_palette},
 };
 use crate::panel::{Panel, view::Ui};
 use freya::prelude::*;
@@ -53,6 +53,7 @@ impl Component for ChatTitle {
             .spacing(2.0)
             .child(
                 selectable_line(self.name.clone())
+                    .font_size(font::SUBTITLE)
                     .font_weight(FontWeight::SEMI_BOLD)
                     .max_width(Size::px(self.max)),
             )
@@ -109,11 +110,6 @@ fn editor(
         .compact()
         .auto_focus(true)
         .width(Size::px(240.0))
-        .background(p.field)
-        .focus_background(p.field)
-        .border_fill(p.line)
-        .focus_border_fill(p.accent)
-        .color(p.fg)
         .on_pre_key_down(on_keys);
     rect()
         .horizontal()

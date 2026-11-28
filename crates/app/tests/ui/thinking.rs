@@ -8,7 +8,7 @@ use blitznir_app::{
 };
 use freya::prelude::{Area, LaunchProxy, Platform, PreferredTheme, Size2D, WritableUtils};
 use freya_testing::prelude::*;
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 const ANSWER: &str = "One two three four five six seven eight nine ten";
 
@@ -18,13 +18,19 @@ fn colours(t: &mut TestingRunner, area: Area) -> usize {
     let img = image::load_from_memory(png.as_bytes())
         .expect("a PNG")
         .to_rgba8();
-    let mut seen = HashSet::new();
+    let mut count = HashMap::new();
     for y in area.min_y() as u32..area.max_y() as u32 {
         for x in area.min_x() as u32..area.max_x() as u32 {
-            seen.insert(img.get_pixel(x, y).0);
+            *count.entry(img.get_pixel(x, y).0).or_insert(0) += 1;
         }
     }
-    seen.len()
+    // the background, and its near shades: the glow behind the chat is a
+    // dithered gradient, a few levels off over this width; the wave is far more
+    let Some((&bg, _)) = count.iter().max_by_key(|(_, n)| **n) else {
+        return 0;
+    };
+    let near = |c: &[u8; 4]| c.iter().zip(bg).all(|(a, b)| a.abs_diff(b) <= 6);
+    1 + count.keys().filter(|c| !near(c)).count()
 }
 
 /// The answer's first line, from just right of its text to past the tip.

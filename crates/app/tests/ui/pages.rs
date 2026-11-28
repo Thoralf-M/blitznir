@@ -173,7 +173,7 @@ pub fn a_search_holds_the_history_open(proxy: &LaunchProxy) {
     let app = move || ui::app(p.clone());
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
     settle(&mut t);
-    let (_, at) = paragraph_with(&t, "Search chats and history").expect("the search");
+    let (_, at) = paragraph_with(&t, "Search chats").expect("the search");
     let c = (f64::from(at.center().x), f64::from(at.center().y));
     t.move_cursor(c);
     t.click_cursor(c);

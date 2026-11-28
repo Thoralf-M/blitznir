@@ -8,7 +8,7 @@
 
 use super::{
     section::choice,
-    style::{Look, Palette, use_palette},
+    style::{Look, Palette, RADIUS, floating, font, use_palette},
     thumbs::{Shown, dims},
 };
 use crate::panel::{Panel, view::Shot};
@@ -64,13 +64,13 @@ fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut sho
         e.stop_propagation();
         copy();
     });
-    let bar = rect()
+    // a control's corners: a card's read as a pill on a bar this low
+    let bar = floating(p)
+        .corner_radius(RADIUS)
         .horizontal()
         .cross_align(Alignment::Center)
         .spacing(4.0)
         .padding((4.0, 6.0))
-        .corner_radius(8.0)
-        .background(p.bg)
         .on_press(|e: Event<PressEventData>| e.stop_propagation()) // not beside the image
         .color(p.fg)
         .child(button("Fit", Box::new(|v| v.fitted(MAX_ZOOM))))
@@ -80,7 +80,7 @@ fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut sho
             label()
                 .width(Size::px(44.0))
                 .text(format!("{:.0}%", pic.zoom * 100.0))
-                .font_size(11.0)
+                .font_size(font::OVERLINE)
                 .text_align(TextAlign::Center),
         )
         .child(button("+", Box::new(|v| v.zoomed(v.zoom * STEP))))
@@ -196,7 +196,7 @@ impl Component for Viewer {
             .width(Size::px(window.0))
             .height(Size::px(window.1))
             .overflow(Overflow::Clip)
-            .background(Color::from_argb(200, 0, 0, 0))
+            .background(Color::from_argb(140, 10, 12, 11))
             .layer(Layer::Overlay)
             .on_pointer_down(move |_| grabbed.set(false))
             .on_press(move |_| {

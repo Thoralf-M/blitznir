@@ -22,6 +22,16 @@ pub fn shown(raw: f32) -> f32 {
 /// progress; Settings' index (search, sections, About) while `settings`
 /// is open. Folded (not `open`), only the grip, and the sidebar while it is
 /// dragged out.
+/// How wide the sidebar is drawn: 0 while folded, unless dragged out.
+pub fn bar_width(open: bool, width: f32, drag: State<Option<f32>>) -> f32 {
+    let dragged_out = drag().is_some_and(|raw| raw >= FOLD_BELOW);
+    if open || dragged_out {
+        drag().map_or(width, shown)
+    } else {
+        0.0
+    }
+}
+
 pub fn side(
     open: bool,
     (width, settings): (f32, bool),
@@ -101,14 +111,9 @@ impl Component for Splitter {
             }
         };
         let lit = hover() || from().is_some();
-        // folded and not under the mouse: there, but not drawn
-        let line = if lit {
-            p.accent
-        } else if folded {
-            Color::TRANSPARENT
-        } else {
-            p.line
-        };
+        // drawn only under the mouse or in a drag: the sidebar's own colour
+        // marks its edge, a line on the glow behind it only cut the light
+        let line = if lit { p.mark } else { Color::TRANSPARENT };
         rect()
             .width(Size::px(if folded { 6.0 } else { 5.0 }))
             .height(Size::fill())

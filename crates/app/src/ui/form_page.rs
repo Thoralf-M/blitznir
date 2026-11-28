@@ -8,7 +8,7 @@ use super::{
     form::{Edit, edit},
     icons::{self, icon},
     select::Selectable,
-    style::{Look, Palette, button, pressable},
+    style::{Look, Palette, button, card, font, pressable},
 };
 use crate::panel::{form::Target, view::Ui};
 use blitznir_core::config::form::{self, Field, Kind, Section};
@@ -20,7 +20,7 @@ pub(super) fn header(p: &Palette, title: &str, about: &str) -> Rect {
         Selectable::new()
             .span(about.to_string())
             .width(Size::fill())
-            .font_size(12.5)
+            .font_size(font::BASE_SIZE)
             .color(p.muted)
     });
     rect()
@@ -30,7 +30,7 @@ pub(super) fn header(p: &Palette, title: &str, about: &str) -> Rect {
         .child(
             label()
                 .text(title.to_string())
-                .font_size(20.0)
+                .font_size(font::TITLE)
                 .font_weight(FontWeight::BOLD),
         )
         .maybe_child(about)
@@ -55,11 +55,7 @@ pub(super) fn group(p: &Palette, rows: Vec<Element>) -> Rect {
         .into_iter()
         .enumerate()
         .flat_map(move |(i, r)| (i > 0).then(rule).into_iter().chain([r]));
-    rect()
-        .width(Size::fill())
-        .corner_radius(8.0)
-        .background(p.soft)
-        .children(parted)
+    card(p).children(parted)
 }
 
 /// Where a kind's control goes: beside the label at this width (None: its
@@ -81,7 +77,7 @@ pub(super) fn row(p: &Palette, name: &str, help: &str, kind: Kind, control: Edit
             Selectable::new()
                 .span(help.to_string())
                 .width(Size::fill())
-                .font_size(11.5)
+                .font_size(font::CAPTION)
                 .color(p.muted)
         });
         rect()
@@ -91,7 +87,7 @@ pub(super) fn row(p: &Palette, name: &str, help: &str, kind: Kind, control: Edit
                 Selectable::new()
                     .span(name.to_string())
                     .width(Size::fill())
-                    .font_size(13.0),
+                    .font_size(font::BASE_SIZE),
             )
             .maybe_child(help)
     };

@@ -4,7 +4,7 @@
 
 use super::{
     icons::{self, icon_button},
-    style::Palette,
+    style::{Palette, RADIUS},
 };
 use crate::panel::{Panel, view::Shot};
 use freya::prelude::*;
@@ -37,7 +37,10 @@ fn thumb_width(png: &[u8]) -> f32 {
 /// The dark disc on an image's top-right corner: the button reads on any
 /// picture.
 fn on_corner(button: impl IntoElement) -> Rect {
+    // a layer above the picture: on the same one, the image decoded after
+    // the disc was laid out painted over the disc (as over viewer.rs's bar)
     rect()
+        .layer(Layer::Relative(1))
         .position(Position::new_absolute().top(3.0).right(3.0))
         .corner_radius(99.0)
         .background(Color::from_argb(170, 0, 0, 0))
@@ -64,17 +67,24 @@ pub fn thumbs(
             .height(Size::fill())
             .aspect_ratio(AspectRatio::Max)
             .image_cover(ImageCover::Center)
-            .corner_radius(4.0);
+            .corner_radius(RADIUS);
         let (mut shown, this) = (shown, s.clone());
         let image = rect()
             .expanded()
             .on_press(move |_| shown.set(Some(this.clone())))
             .child(image);
         let (panel, id, this) = (panel.clone(), s.id, s.clone());
+        // white on the dark disc, whatever the picture
+        let on_disc = &Palette {
+            muted: Color::WHITE,
+            ..*p
+        };
         let corner = if removable {
-            icon_button(p, icons::X, "Remove", true, move |_| panel.remove_image(id))
+            icon_button(on_disc, icons::X, "Remove", true, move |_| {
+                panel.remove_image(id)
+            })
         } else {
-            icon_button(p, icons::COPY, "Copy image", true, move |_| {
+            icon_button(on_disc, icons::COPY, "Copy image", true, move |_| {
                 panel.copy_shot(this.clone());
             })
         };

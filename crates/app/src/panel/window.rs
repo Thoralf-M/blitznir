@@ -8,9 +8,11 @@ use super::Panel;
 use crate::ui;
 use blitznir_core::{lock, platform::Rect};
 use freya::{
-    prelude::{CloseDecision, RendererContext, WindowConfig},
+    prelude::{CloseDecision, Code, Key, Modifiers, RendererContext, WindowConfig},
     winit::dpi::{LogicalPosition, LogicalSize},
 };
+use freya_core::events::platform::{KeyboardEventName, PlatformEvent};
+use freya_winit::plugins::PluginHandle;
 use std::{
     sync::{Arc, mpsc},
     thread,
@@ -26,6 +28,23 @@ const REFOCUS: Duration = Duration::from_millis(250);
 const LOOP_WAIT: Duration = Duration::from_secs(1);
 
 impl Panel {
+    /// A key sent to the panel's window again through the event loop, as
+    /// if typed there: typing in a sidebar list reaches the composer
+    /// (ui/typing.rs).
+    pub fn resend_key(&self, key: Key, code: Code, modifiers: Modifiers) {
+        let Some(window_id) = *lock(&self.window) else {
+            return;
+        };
+        let name = KeyboardEventName::KeyDown;
+        let event = PlatformEvent::Keyboard {
+            name,
+            key,
+            code,
+            modifiers,
+        };
+        PluginHandle::new(&self.proxy.0).send_platform_event(event, window_id);
+    }
+
     /// Run `f` on the event loop's thread and wait for its answer. Never on
     /// that thread itself: it would wait for itself.
     pub(super) fn on_loop<T: Send + 'static>(

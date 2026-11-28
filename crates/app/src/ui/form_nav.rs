@@ -5,7 +5,7 @@
 
 use super::{
     keys::field_keys,
-    style::{Look, Palette, button, pressable, use_palette},
+    style::{Look, Palette, button, font, pressable, row_fill, use_palette},
 };
 use crate::panel::view::Ui;
 use blitznir_core::config::form::{SECTIONS, TABLES, cards};
@@ -130,12 +130,24 @@ pub struct FormIndex {
     pub width: f32,
 }
 
+/// A page's name; where you are, in the text colour.
+fn marked(p: &Palette, here: bool, title: &'static str) -> Rect {
+    let text = label().text(title).color(if here { p.fg } else { p.muted });
+    // Button centres: the row fills it
+    (rect().width(Size::fill()).horizontal())
+        .cross_align(Alignment::Center)
+        .child(text)
+}
+
 fn entry(p: &Palette, nav: &FormNav, i: usize, title: &'static str, here: bool) -> Element {
     let nav = nav.clone();
-    let row = button(p, if here { Look::Default } else { Look::Tool })
+    // the chats' row fills: where you are in the ink, as an open chat
+    let row = button(p, Look::Tool)
+        .background(row_fill(p, here, false))
+        .hover_background(row_fill(p, here, true))
         .width(Size::fill())
-        .padding((5.0, 8.0))
-        .child(rect().width(Size::fill()).child(label().text(title))); // Button centres
+        .padding((5.0, 6.0))
+        .child(marked(p, here, title));
     pressable(row, move |_| nav.go(i)).key(i).into_element()
 }
 
@@ -143,10 +155,10 @@ fn entry(p: &Palette, nav: &FormNav, i: usize, title: &'static str, here: bool) 
 /// not a setting.
 fn about_entry(p: &Palette, nav: &FormNav, apart: bool) -> Vec<Element> {
     let mut about = nav.about;
-    let row = button(p, if about() { Look::Default } else { Look::Tool })
+    let row = button(p, if about() { Look::Quiet } else { Look::Tool })
         .width(Size::fill())
-        .padding((5.0, 8.0))
-        .child(rect().width(Size::fill()).child(label().text("About")));
+        .padding((5.0, 6.0))
+        .child(marked(p, about(), "About"));
     let rule = rect()
         .width(Size::fill())
         .height(Size::px(1.0))
@@ -176,7 +188,7 @@ impl FormNav {
 
 /// The search: typing narrows the form (from its top) or finds the first
 /// match in config.toml, Return the next there; Esc empties it.
-fn search(p: &Palette, nav: &FormNav) -> Element {
+fn search(nav: &FormNav) -> Element {
     use_find_focus(nav);
     let (mut query, mut scroll, mut about) = (nav.query, nav.scroll, nav.about);
     let ui = use_consume::<State<Ui>>();
@@ -216,12 +228,6 @@ fn search(p: &Palette, nav: &FormNav) -> Element {
         .compact()
         .placeholder("Search settings")
         .width(Size::fill())
-        .background(p.field)
-        .focus_background(p.field)
-        .border_fill(p.line)
-        .focus_border_fill(p.accent)
-        .color(p.fg)
-        .placeholder_color(p.muted)
         .on_pre_key_down(keys)
         .into_element()
 }
@@ -309,10 +315,10 @@ fn heading(p: &Palette, nav: &FormNav) -> Rect {
         .child(
             label()
                 .text("Settings")
-                .font_size(15.0)
+                .font_size(font::SUBTITLE)
                 .font_weight(FontWeight::BOLD),
         )
-        .child(rect().margin((4.0, 0.0, 0.0, 0.0)).child(search(p, nav)))
+        .child(rect().margin((4.0, 0.0, 0.0, 0.0)).child(search(nav)))
         .child(
             rect()
                 .width(Size::fill())
@@ -343,7 +349,7 @@ impl Component for FormIndex {
             };
             label()
                 .text(text)
-                .font_size(11.0)
+                .font_size(font::OVERLINE)
                 .color(p.muted)
                 .margin((0.0, 8.0))
         });

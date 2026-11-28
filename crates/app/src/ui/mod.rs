@@ -12,17 +12,20 @@ mod chat_title;
 mod composer;
 mod dictation;
 mod find;
+mod find_traces;
 mod follow;
 mod form;
 mod form_buttons;
 mod form_keys;
 mod form_nav;
 mod form_page;
+mod glow;
 mod header;
 mod icons;
 mod keys;
 mod marks;
 mod opened;
+mod primary;
 mod reasoning;
 pub mod revert;
 mod section;
@@ -32,10 +35,13 @@ mod sidebar;
 mod spans;
 mod splitter;
 mod style;
+mod theme;
+mod theme_parts;
 mod thinking;
 mod thumbs;
 mod tip;
 mod transcript;
+pub mod typing;
 mod viewer;
 mod zoom;
 
@@ -44,10 +50,12 @@ use composer::{Composer, activity};
 use freya::prelude::*;
 use keys::command;
 use std::{cell::Cell, rc::Rc, sync::Arc};
-use style::Palette;
+use style::{Palette, font};
 
 /// Below this window width the sidebar folds away by itself.
 pub const NARROW: f32 = 560.0;
+/// Room under the composer, to the window's edge.
+const BELOW: f32 = 12.0;
 
 /// The window's size in logical pixels, the unit of layout and of `on_sized`.
 pub fn window_size() -> Size2D {
@@ -290,6 +298,7 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
     let fields = use_fields(&panel, ui, theme);
     let (composer_id, editor_id) = (use_a11y(), use_a11y());
     use_focus_follows(ui, composer_id, editor_id);
+    typing::use_type_to(&panel, composer_id);
     let (picking, shown) = use_over(ui);
     let mut peek = use_state(|| false);
     let drag = use_state(|| None::<f32>);
@@ -332,19 +341,24 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
     let content = rect()
         .width(Size::flex(1.0))
         .height(Size::fill())
-        .padding((0.0, 0.0, 12.0, 0.0))
+        .padding((0.0, 0.0, BELOW, 0.0))
         .content(Content::flex())
         .child(center)
         .maybe_child(strip)
         .maybe_child(composer);
     let form_open = u.settings && u.form && !*nav.about.read();
     let sides = splitter::side(side, (u.side_width, u.settings), drag, width < NARROW);
-    let body = body(nav.scroll, form_open).children(sides).child(content);
+    // behind the divider too: from the sidebar's edge, the window's when folded
+    let left = splitter::bar_width(side, u.side_width, drag);
+    let body = (body(nav.scroll, form_open))
+        .child(glow::glow(&p, left))
+        .children(sides)
+        .child(content);
     rect()
         .expanded()
         .background(p.bg)
         .color(p.fg)
-        .font_size(13.0)
+        .font_size(font::BASE_SIZE)
         .content(Content::flex())
         .on_global_key_down(on_key)
         .child(ContextMenuViewer::new())

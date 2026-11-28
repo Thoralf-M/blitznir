@@ -145,7 +145,14 @@ impl Component for Tip {
                 .width(Size::px((window.width - x).max(0.0)))
                 .layer(Layer::Overlay)
                 .opacity(if size().is_some() { 1.0 } else { 0.0 })
-                .child(rect().on_sized(measured).child(Tooltip::new().child(text)))
+                .child(
+                    rect()
+                        .on_sized(measured)
+                        // Tooltip's own corner; a soft shadow lifts it off the window
+                        .corner_radius(8.0)
+                        .shadow((0.0, 2.0, 6.0, 0.0, Color::from_af32rgb(0.25, 0, 0, 0)))
+                        .child(Tooltip::new().child(text)),
+                )
         });
         rect()
             .layout(self.layout.clone())

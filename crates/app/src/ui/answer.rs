@@ -8,7 +8,7 @@
 use super::{
     icons::{self, icon_button},
     marks::Marks,
-    style::{Palette, use_palette},
+    style::{Palette, RADIUS, font, use_palette},
 };
 use crate::panel::Panel;
 use blitznir_core::markdown::{
@@ -22,8 +22,7 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const SIZE: f32 = 13.0;
-const CODE_SIZE: f32 = 12.0;
+const LEADING: f32 = 1.4;
 
 /// Where a piece of the answer was laid out, for hit-testing a drag.
 #[derive(Default)]
@@ -83,19 +82,22 @@ impl Pieces<'_> {
         let k = self.next.replace(self.next.get() + 1);
         let len = self.lens.get(k).copied().unwrap_or(0);
         let range = |(a, b): (Point, Point)| range_in(k, len, a, b);
+        let now = self.now.and_then(range);
+        // the match shown is the selection: its orange says so already
+        let lit = self.sel.and_then(range).filter(|r| now != Some(*r));
         let marks = Marks {
             found: self.found.iter().filter_map(|&m| range(m)).collect(),
-            now: self.now.and_then(range),
+            now,
+            chips: vec![],
+            selected: lit,
         };
-        // the match shown is the selection: its orange says so already
-        let lit = self.sel.and_then(range).filter(|r| marks.now != Some(*r));
         let holder = (self.selection.geos.borrow().get(k)).map(|g| g.holder.clone());
         let holder = holder.unwrap_or_default();
         let selection = self.selection.clone();
         let text = paragraph()
             .width(Size::fill())
             .holder(holder.clone())
-            .highlights(lit.map(|r| vec![r]))
+            .highlights(marks.lit(lit))
             .highlight_color(self.p.select)
             .on_sized(move |e: Event<SizedEventData>| {
                 if let Some(g) = selection.geos.borrow_mut().get_mut(k) {
@@ -106,13 +108,21 @@ impl Pieces<'_> {
         (text, holder, marks)
     }
 
-    /// `runs` as one paragraph at `size`, an open button after each link.
-    fn text(&self, runs: &[Run], size: f32) -> Rect {
+    /// `runs` as one paragraph at `size` in `fg`, an open button after each link.
+    fn text_in(&self, runs: &[Run], (size, fg): (f32, Color)) -> Rect {
         let p = self.p;
-        let (t, holder, marks) = self.paragraph();
-        let (mut t, mut at) = (t.font_size(size).color(self.fg), 0);
+        let (t, holder, mut marks) = self.paragraph();
+        let t = t.font_size(size).line_height(LEADING).color(fg);
+        let (mut t, mut at) = (t, 0);
         for (i, r) in runs.iter().enumerate() {
-            for s in marks.spans(p, r, at, self.fg) {
+            if r.style.code {
+                marks.chips.push((at, at + len16(&r.text)));
+            }
+            let heading_next = runs.get(i + 1).is_some_and(|n| n.style.heading > 0);
+            // a link in the accent's text colour (dark; light: underlined only)
+            let ink = (r.style.link.is_some() && p.dark).then_some(p.accent_text);
+            let ink = ink.unwrap_or(fg);
+            for s in super::spans::spaced(&marks, r, at, (ink, heading_next)) {
                 t = t.span(s);
             }
             at += len16(&r.text);
@@ -135,16 +145,17 @@ impl Pieces<'_> {
             text: code.to_string(),
             style: Default::default(),
         };
-        let text = (marks.spans(self.p, &plain, 0, self.fg).into_iter())
+        let text = (marks.spans(&plain, 0, self.fg).into_iter())
             .fold(text, |t, s| t.span(s))
             .font_family("monospace") // Menlo on macOS: daemon.rs registers it
-            .font_size(CODE_SIZE)
+            .font_size(font::CODE)
             .color(self.fg);
         rect()
             .width(Size::fill())
-            .padding((8.0, 10.0))
-            .corner_radius(6.0)
-            .background(self.p.soft)
+            .padding((10.0, 12.0))
+            .corner_radius(RADIUS)
+            .background(self.p.sunk)
+            .border(Border::new().fill(self.p.line).width(1.0))
             .child(marks.behind(self.p, text, holder))
     }
 
@@ -153,15 +164,14 @@ impl Pieces<'_> {
             .width(Size::px(3.0))
             .height(Size::fill_minimum()) // the text's height, with Content::fit below
             .background(self.p.line);
-        let body = rect()
-            .width(Size::fill())
-            .padding((8.0, 10.0))
-            .child(self.text(runs, SIZE).font_slant(FontSlant::Italic));
+        let body = rect().width(Size::fill()).padding((8.0, 10.0)).child(
+            self.text_in(runs, (font::BODY, self.fg))
+                .font_slant(FontSlant::Italic),
+        );
         rect()
             .width(Size::fill())
             .horizontal()
             .content(Content::fit())
-            .background(self.p.soft)
             .child(bar)
             .child(body)
     }
@@ -169,13 +179,13 @@ impl Pieces<'_> {
     fn table(&self, rows: &[Vec<Vec<Run>>]) -> Table {
         let row = |(i, cells): (usize, &Vec<Vec<Run>>)| {
             TableRow::new().key(i).children(cells.iter().map(|c| {
-                let cell = self.text(c, CODE_SIZE);
-                let cell = if i == 0 {
-                    cell.font_weight(FontWeight::BOLD)
-                } else {
-                    cell
+                let (fg, weight) = match i {
+                    0 => (self.p.muted, FontWeight::SEMI_BOLD), // the head
+                    _ => (self.fg, FontWeight::NORMAL),
                 };
-                cell.into_element()
+                self.text_in(c, (font::CODE, fg))
+                    .font_weight(weight)
+                    .into_element()
             }))
         };
         Table::new().children(rows.iter().enumerate().map(row))
@@ -183,16 +193,15 @@ impl Pieces<'_> {
 
     fn block(&self, i: usize, b: &Block) -> Element {
         match b {
-            Block::Text(runs) => self.text(runs, SIZE).key(i).into_element(),
+            Block::Text(runs) => self
+                .text_in(runs, (font::BODY, self.fg))
+                .key(i)
+                .into_element(),
             Block::Code(c) => self.code(c).key(i).into_element(),
             Block::Quote(runs) => self.quote(runs).key(i).into_element(),
-            Block::Table(rows) => self.table(rows).key(i).into_element(),
-            Block::Rule => rect()
-                .key(i)
-                .width(Size::fill())
-                .height(Size::px(1.0))
-                .background(self.p.line)
-                .into_element(),
+            // keyed by the theme too: Freya's rows take its colours once, at mount
+            Block::Table(rows) => self.table(rows).key((i, self.p.dark)).into_element(),
+            Block::Rule => super::spans::rule(self.p).key(i).into_element(),
         }
     }
 }
@@ -381,7 +390,7 @@ impl Component for Body {
             fg: if self.muted { p.muted } else { p.fg },
         };
         let blocks = select::message(&self.text, self.markdown);
-        rect().width(Size::fill()).spacing(10.0).children(
+        rect().width(Size::fill()).spacing(12.0).children(
             (blocks.iter().enumerate())
                 .map(|(i, b)| build.block(i, b))
                 .collect::<Vec<Element>>(),

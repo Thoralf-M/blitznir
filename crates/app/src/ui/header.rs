@@ -6,7 +6,10 @@
 use super::{
     NARROW, Peek,
     icons::{self, icon, icon_button},
-    style::{Look, Palette, button, line, press_keys, pressable, ring, use_palette},
+    style::{
+        Look, Palette, RADIUS, button, floating, line, pill, press_keys, pressable, ring, row_fill,
+        use_palette,
+    },
     tip::Tip,
     zoom::zoom_drag,
 };
@@ -91,18 +94,24 @@ impl Component for Choice {
         let p = use_palette();
         let a11y = use_a11y();
         let keyed = use_focus(a11y)() == Focus::Keyboard;
+        let mut hover = use_state(|| false);
+        let live = !self.row.error;
+        let fill = row_fill(&p, self.on, keyed || (hover() && live));
         rect()
             .width(Size::fill_minimum())
             .padding((4.0, 8.0))
-            .corner_radius(5.0)
+            .corner_radius(RADIUS)
             .a11y_id(a11y)
             .a11y_focusable(!self.row.error)
             .a11y_role(AccessibilityRole::ListItem)
-            .background(if self.on || keyed {
-                p.soft
+            .background(fill)
+            .cursor(if live {
+                CursorIcon::Pointer
             } else {
-                Color::TRANSPARENT
+                CursorIcon::Default
             })
+            .on_pointer_over(move |_| hover.set_if_modified(true))
+            .on_pointer_out(move |_| hover.set_if_modified(false))
             .maybe(keyed, |r| r.border(ring(&p)))
             .on_press(self.press.clone())
             .on_key_down(press_keys(self.press.clone()))
@@ -166,13 +175,10 @@ fn list(
     });
     // placed over the room from the window's left edge to the picker's
     // right one, not inside the picker: laid out in that, it keeps its width
-    let box_ = rect()
+    let box_ = floating(p)
         .on_sized(move |e: Event<SizedEventData>| shown.set_if_modified(Some(e.area)))
         .max_width(Size::px(room))
         .padding(4.0)
-        .corner_radius(8.0)
-        .border(Border::new().fill(p.line).width(1.0))
-        .background(p.bg)
         .child(
             ScrollView::new()
                 .width(Size::auto())
@@ -206,10 +212,13 @@ impl Component for Picker {
         let window = super::window_size();
         let row = current(&ui);
         let tip = row.label.clone() + if row.vision { " · accepts images" } else { "" };
-        let shown = button(&p, Look::Plain).child(ModelLine {
-            row,
-            room: (window.width - OTHERS - LIGHTS - 30.0).max(80.0),
-        });
+        let shown = button(&p, Look::Quiet)
+            .corner_radius(RADIUS)
+            .cursor(CursorIcon::Pointer)
+            .child(ModelLine {
+                row,
+                room: (window.width - OTHERS - LIGHTS - 30.0).max(80.0),
+            });
         let shown = pressable(shown, move |_| open.toggle());
         // a press anywhere else closes the list
         let outside = move |e: Event<PointerEventData>| {
@@ -249,18 +258,18 @@ const THINK_OFF: &str =
 /// rewrite never reasons (it measurably hurts a spec-following edit).
 fn think(p: &Palette, panel: &Arc<Panel>, on: bool) -> Tip {
     let panel = panel.clone();
-    let (look, src, color, tip) = if on {
-        (Look::Plain, icons::THINK, p.accent, THINK_ON)
+    let (src, color, tip) = if on {
+        (icons::THINK, p.accent_text, THINK_ON)
     } else {
-        (Look::Tool, icons::THINK_OFF, p.muted, THINK_OFF)
+        (icons::THINK_OFF, p.muted, THINK_OFF)
     };
-    let b = button(p, look).child(
+    let b = pill(p, on).corner_radius(RADIUS).child(
         rect()
             .horizontal()
             .cross_align(Alignment::Center)
             .spacing(5.0)
             .child(icon(src, color, 16.0))
-            .child(label().text("Think").color(if on { p.fg } else { color })),
+            .child(label().text("Think").color(color)),
     );
     Tip::new(tip).child(pressable(b, move |_| panel.set_chat_reasoning(!on)))
 }

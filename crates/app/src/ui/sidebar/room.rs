@@ -75,7 +75,7 @@ impl Component for Edge {
                 rect()
                     .width(Size::fill())
                     .height(Size::px(if lit { 2.0 } else { 1.0 }))
-                    .background(if lit { p.accent } else { p.line }),
+                    .background(if lit { p.mark } else { p.line }),
             )
     }
 }
@@ -211,8 +211,16 @@ pub(super) fn shared(room: f32, n: usize, short: &[f32]) -> f32 {
 /// A history list at most `cap` points tall, its height noted in `laid`
 /// (for the edge's drag). In pixels: ScrollView puts its max_height on its
 /// content too, where a percentage is of the capped outer.
-pub(super) fn list(rows: Vec<Element>, cap: f32, laid: (Rc<Laid>, usize)) -> ScrollView {
-    ScrollView::new()
+/// Scrolled by `scroll`; a Tab-focused row's arrows pass through it to
+/// step.rs's holder.
+pub(super) fn list(
+    rows: Vec<Element>,
+    cap: f32,
+    laid: (Rc<Laid>, usize),
+    scroll: ScrollController,
+) -> ScrollView {
+    ScrollView::new_controlled(scroll)
+        .scroll_with_arrows(false)
         .width(Size::fill())
         .height(Size::auto())
         .max_height(Size::px(cap))
@@ -220,13 +228,20 @@ pub(super) fn list(rows: Vec<Element>, cap: f32, laid: (Rc<Laid>, usize)) -> Scr
         .child(clear_of_bar(rows))
 }
 
-/// The chats' list: it takes the room History leaves; its height noted
-/// in `laid` (the most the edge may take from it).
-pub(super) fn chats_list(rows: Vec<Element>, laid: &Rc<Laid>) -> ScrollView {
+/// The chats' list, scrolled by `scroll`: it fills its holder (step.rs),
+/// which takes the room History leaves; its height noted in `laid` (the
+/// most the edge may take from it). A Tab-focused row's arrows pass
+/// through it to step.rs's holder.
+pub(super) fn chats_list(
+    rows: Vec<Element>,
+    laid: &Rc<Laid>,
+    scroll: ScrollController,
+) -> ScrollView {
     let laid = laid.clone();
-    ScrollView::new()
+    ScrollView::new_controlled(scroll)
+        .scroll_with_arrows(false)
         .width(Size::fill())
-        .height(Size::flex(1.0))
+        .height(Size::fill())
         .on_sized(move |e: Event<SizedEventData>| laid.chats.set(e.area.height()))
         .child(clear_of_bar(rows))
 }
@@ -255,13 +270,12 @@ pub(super) fn block(
     .child(content)
 }
 
-/// The scrollbar's room: it lies over the rows' right end (the counts).
-const BAR: f32 = 14.0;
+/// The scrollbar's room: it lies over the rows' right end. A row's fill
+/// runs under it, to the search field's edge; its count and tools stop
+/// short of it (sidebar.rs pads them by this).
+pub(super) const BAR: f32 = 14.0;
 
-/// `rows` short of the scrollbar.
+/// `rows`, as wide as the sidebar.
 pub(super) fn clear_of_bar(rows: Vec<Element>) -> Rect {
-    rect()
-        .width(Size::fill())
-        .padding((0.0, BAR, 0.0, 0.0))
-        .children(rows)
+    rect().width(Size::fill()).children(rows)
 }

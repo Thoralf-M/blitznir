@@ -1,5 +1,5 @@
 //! The band: the selection until a chat is entered, then the transcript
-//! (answers as markdown, the user's words literal, a Copy on every message).
+//! (answers as markdown, the user's words literal, Copy on every message).
 //! It follows the text to the bottom while the reader is there (follow.rs).
 
 use super::{
@@ -10,7 +10,7 @@ use super::{
     reasoning::{Live, Reasoning, use_live},
     section::choice,
     select::Selectable,
-    style::{Look, Palette, head, use_palette},
+    style::{Look, Palette, font, head, use_palette},
     thinking::{Thinking, Wave, use_wave},
     thumbs::{Shown, thumbs},
 };
@@ -49,6 +49,9 @@ impl Component for MessageCard {
         let m = &self.msg;
         let user = m.role == "user";
         let (copy, text) = (panel.clone(), m.text.clone());
+        let (end, all) = (panel.clone(), m.text.clone());
+        // a long answer's Copy at its end too: no scrolling back up for it
+        let long = !user && (m.text.lines().count() > 20 || m.text.len() > 1500);
         let ts = m.ts.get(11..16).unwrap_or_default().to_string(); // "16:10"
         let again_panel = panel.clone();
         let mut meta = rect()
@@ -60,7 +63,7 @@ impl Component for MessageCard {
                     .text(if user { "You" } else { "Assistant" })
                     .font_weight(FontWeight::SEMI_BOLD),
             )
-            .child(label().text(ts).font_size(11.0).color(p.muted))
+            .child(label().text(ts).font_size(font::OVERLINE).color(p.tertiary))
             .child(icon_button(&p, icons::COPY, "Copy", true, move |_| {
                 copy.copy(text.clone(), "Copied".into());
             }));
@@ -83,14 +86,11 @@ impl Component for MessageCard {
             base: self.base,
             muted: false,
         };
-        let thinking = (!user && !m.thinking.is_empty()).then(|| Reasoning {
-            text: m.thinking.clone(),
-            unthought: m.unthought,
-            fold: self.fold,
-        });
+        let at = (self.index, self.base);
+        let thinking = (!user && !m.thinking.is_empty()).then(|| Reasoning::of(m, at, self.fold));
         let again = self.index;
         let unanswered = m.unanswered.as_ref().map(|why| {
-            let resend = again_panel.clone();
+            let (resend, says) = (again_panel.clone(), why.says());
             // a narrow card puts the button under the note, whole
             rect()
                 .width(Size::fill())
@@ -98,7 +98,7 @@ impl Component for MessageCard {
                 .content(Content::wrap())
                 .cross_align(Alignment::Center)
                 .spacing(6.0)
-                .child(label().text(why.says()).font_size(12.0).color(p.muted))
+                .child(label().text(says).font_size(font::CAPTION).color(p.muted))
                 .child(choice(&p, Look::Tool, "Send again", move |_| {
                     resend.resend(again)
                 }))
@@ -110,6 +110,11 @@ impl Component for MessageCard {
             .maybe_child(thinking)
             .maybe_child(thumbs(&p, &m.images, (&again_panel, false), shown))
             .child(body)
+            .maybe_child(long.then(|| {
+                icon_button(&p, icons::COPY, "Copy", true, move |_| {
+                    end.copy(all.clone(), "Copied".into());
+                })
+            }))
             .maybe_child(unanswered)
             .maybe_child(self.wave.then_some(Thinking { base: self.base }))
     }
@@ -140,11 +145,10 @@ fn selection(p: &Palette, ui: &Ui) -> Vec<Element> {
             let n = s.chars().count();
             vec![
                 head(p, format!("Selected text · {n} characters · {where_}")).into(),
-                Selectable::new()
-                    .span(s.clone())
-                    .width(Size::fill())
-                    .in_band()
-                    .into_element(),
+                // the text the buttons act on, set apart from the chrome
+                (super::style::card(p).padding(12.0))
+                    .child(Selectable::new().span(s.clone()).width(Size::fill()).in_band())
+                    .into(),
             ]
         }
         Some(_) => vec![
@@ -157,13 +161,7 @@ fn selection(p: &Palette, ui: &Ui) -> Vec<Element> {
         ],
     };
     if !ui.preview.is_empty() {
-        out.push(
-            rect()
-                .width(Size::fill())
-                .height(Size::px(1.0))
-                .background(p.line)
-                .into(),
-        );
+        out.push(super::spans::rule(p).into());
         out.push(
             Selectable::new()
                 .span(ui.preview.clone())
@@ -255,6 +253,9 @@ fn chat(
             text: ui.trace.clone(),
             unthought: Unthought::No,
             fold: Some(live.0),
+            // not a message yet: Find leaves it out (find_traces.rs)
+            index: n,
+            base: pieces.len(),
         });
         out.push(streaming(p, (text, trace), wave, &mut pieces));
     }

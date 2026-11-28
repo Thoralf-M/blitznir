@@ -6,8 +6,12 @@
 
 use super::{
     keys::field_keys,
+    primary::Primary,
     select::Selectable,
-    style::{Look, Palette, button, button_if, grown_height, pressable, syntax, use_palette},
+    style::{
+        CARD_RADIUS, Look, Palette, button, button_if, font, grown_height, pill, pressable, syntax,
+        track, use_palette, weight,
+    },
     tip::Tip,
 };
 use crate::panel::{
@@ -22,7 +26,6 @@ use freya::{
 use std::sync::Arc;
 
 const FONT: &str = "monospace";
-pub(super) const FONT_SIZE: f32 = 12.0;
 
 fn toml() -> EditorLanguage {
     EditorLanguage::new(
@@ -36,7 +39,7 @@ pub fn editor(text: &str, p: &Palette) -> CodeEditorData {
     let mut ed = CodeEditorData::new(Rope::from_str(text), toml());
     ed.set_theme(syntax(p));
     ed.parse();
-    ed.measure(FONT_SIZE, FONT);
+    ed.measure(font::CODE, FONT);
     ed
 }
 
@@ -47,7 +50,7 @@ pub fn replace(ed: &mut CodeEditorData, text: &str) {
     ed.insert(text, 0);
     ed.move_cursor_to(0);
     ed.parse();
-    ed.measure(FONT_SIZE, FONT);
+    ed.measure(font::CODE, FONT);
 }
 
 /// The editor's keys before it sees them: Tab indents, Esc and ⌘S are the window's.
@@ -58,7 +61,7 @@ fn keys(e: Event<KeyboardEventData>) -> bool {
 }
 
 /// A button with its tooltip above it.
-fn tipped(tip: String, b: Rect) -> Tip {
+fn tipped(tip: String, b: impl IntoElement) -> Tip {
     Tip::new(tip).top().child(b)
 }
 
@@ -99,7 +102,8 @@ fn row(p: &Palette, panel: &Arc<Panel>, ui: &Ui) -> Rect {
     let ask_tip =
         format!("The picked model edits the text above ({RET}); nothing is saved until you Save");
     let reset_tip = "Load the default settings into the editor; nothing is saved until you Save";
-    let save_button = pressable(
+    let save_button = Primary::new(
+        p,
         button(p, Look::Default).child(text("Save").font_weight(FontWeight::SEMI_BOLD)),
         move |_| save.save_config(),
     );
@@ -159,7 +163,7 @@ fn ask_keys(panel: Arc<Panel>) -> impl FnMut(Event<KeyboardEventData>) -> bool +
 }
 
 /// The instruction for the model, full width over the buttons.
-fn ask_field(p: &Palette, panel: &Arc<Panel>, ask: State<String>, width: State<f32>) -> Rect {
+fn ask_field(panel: &Arc<Panel>, ask: State<String>, width: State<f32>) -> Rect {
     let mut width = width;
     let height = grown_height(&ask.read(), *width.read(), (3.0, 8.0)).max(72.0);
     let placeholder = format!(
@@ -175,12 +179,6 @@ fn ask_field(p: &Palette, panel: &Arc<Panel>, ask: State<String>, width: State<f
                 .placeholder(placeholder)
                 .width(Size::fill())
                 .height(Size::px(height))
-                .background(p.field)
-                .focus_background(p.field)
-                .border_fill(p.line)
-                .focus_border_fill(p.accent)
-                .color(p.fg)
-                .placeholder_color(p.muted)
                 .on_pre_key_down(ask_keys(panel.clone())),
         )
 }
@@ -191,11 +189,10 @@ fn tabs(p: &Palette, panel: &Arc<Panel>, form: bool, mut about: State<bool>) -> 
     let form = (!about()).then_some(form);
     let tab = |on: Option<bool>, text: &str, to: bool| {
         let (panel, on) = (panel.clone(), on == Some(true));
-        let look = if on { Look::Default } else { Look::Plain };
         pressable(
-            button(p, look)
-                .padding((3.0, 12.0))
-                .child(label().text(text.to_string())),
+            pill(p, on)
+                .padding((2.0, 12.0))
+                .child(label().text(text.to_string()).font_weight(weight(on))),
             move |_| {
                 about.set_if_modified(false);
                 panel.show_form(to);
@@ -207,12 +204,15 @@ fn tabs(p: &Palette, panel: &Arc<Panel>, form: bool, mut about: State<bool>) -> 
         .horizontal()
         .cross_align(Alignment::Center)
         .spacing(4.0)
-        .child(tab(form, "Form", true))
-        .child(tab(form.map(|f| !f), "config.toml", false))
+        .child(track(p).child(tab(form, "Form", true)).child(tab(
+            form.map(|f| !f),
+            "config.toml",
+            false,
+        )))
         .child(
             label()
                 .text("  Both edit config.toml: the form saves itself, the text with Save.")
-                .font_size(12.0)
+                .font_size(font::CAPTION)
                 .color(p.muted),
         )
 }
@@ -246,7 +246,7 @@ impl Component for Settings {
         }
         let editor = CodeEditor::new(self.editor, self.id)
             .font_family(FONT)
-            .font_size(FONT_SIZE)
+            .font_size(font::CODE)
             .gutter(false)
             .show_whitespace(false)
             .scroll_controller(nav.text_scroll)
@@ -265,13 +265,13 @@ impl Component for Settings {
                     .width(Size::fill())
                     .height(Size::flex(1.0))
                     .padding(8.0)
-                    .corner_radius(6.0)
+                    .corner_radius(CARD_RADIUS)
                     .overflow(Overflow::Clip)
                     .background(p.field)
                     .border(Border::new().fill(p.line).width(1.0))
                     .child(editor)
             }))
-            .maybe_child((!ui.form).then(|| ask_field(&p, &panel, self.ask, width)))
+            .maybe_child((!ui.form).then(|| ask_field(&panel, self.ask, width)))
             .child(row(&p, &panel, &ui))
     }
 }

@@ -4,7 +4,7 @@
 
 use super::{
     icons::{self, icon, icon_button},
-    style::{Look, Palette, button, head, pressable, use_palette},
+    style::{INNER_RADIUS, Look, Palette, button, font, head, pressable, use_palette, weight},
     tip::Tip,
 };
 use crate::panel::{List, Panel, noun};
@@ -19,8 +19,14 @@ pub fn choice(
     press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Rect {
     let b = button(p, look)
-        .padding((0.0, 5.0))
-        .child(label().text(text.to_string()).font_size(11.0));
+        .padding((1.0, 8.0))
+        .corner_radius(INNER_RADIUS)
+        .child(
+            label()
+                .text(text.to_string())
+                .font_size(font::OVERLINE)
+                .font_weight(weight(look == Look::Picked)),
+        );
     pressable(b, EventHandler::new(press))
 }
 
@@ -39,7 +45,7 @@ pub fn history_heading(
         .cross_align(Alignment::Center)
         .spacing(3.0)
         .child(icon(chevron, p.muted, 12.0))
-        .child(head(p, format!("History · {n}")).font_size(12.0));
+        .child(head(p, format!("History · {n}")));
     let fold = panel.clone();
     let b = button(p, Look::Tool).padding((1.0, 2.0)).child(heading);
     rect()
@@ -83,7 +89,7 @@ impl Component for Section {
             .padding((4.0, 1.0, 1.0, 6.0));
         if asking() && n > 0 {
             let ask = head(&p, format!("Delete {n} {}?", noun(kind, n)))
-                .font_size(11.0)
+                .font_size(font::OVERLINE)
                 .max_lines(1)
                 .text_overflow(TextOverflow::Ellipsis);
             let yes = move |_| {
@@ -104,7 +110,7 @@ impl Component for Section {
                 .cross_align(Alignment::Center)
                 .spacing(3.0)
                 .child(icon(chevron, p.muted, 12.0))
-                .child(head(&p, format!("{} · {}", self.title, self.shown)).font_size(12.0));
+                .child(head(&p, format!("{} · {}", self.title, self.shown)));
             let fold = panel.clone();
             let b = button(&p, Look::Tool).padding((1.0, 2.0)).child(heading);
             let held = self.held;
@@ -123,7 +129,7 @@ impl Component for Section {
                     .cross_align(Alignment::Center)
                     .spacing(3.0)
                     .child(icon(icons::NEW, p.muted, 12.0))
-                    .child(label().text("New").font_size(11.0));
+                    .child(label().text("New").font_size(font::OVERLINE));
                 let b = button(&p, Look::Tool).padding((1.0, 5.0)).child(text);
                 let open = panel.clone();
                 Tip::new("Start a new, empty chat").child(pressable(b, move |_| open.open_chat("")))

@@ -9,7 +9,7 @@ use super::{
     icons::{self, icon, icon_button},
     section::choice,
     select::Selectable,
-    style::{Look, button, head, pressable, use_palette},
+    style::{Look, button, card, font, head, pressable, use_palette},
     thumbs::{Shown, thumbs},
     tip::Tip,
 };
@@ -81,7 +81,7 @@ impl Component for Head {
                 .child(
                     rect()
                         .width(Size::flex(1.0))
-                        .child(head(&p, d.ask).font_size(12.0)),
+                        .child(head(&p, d.ask).font_size(font::CAPTION)),
                 )
                 .child(choice(&p, Look::Plain, "Yes", move |_| yes.delete_viewed()))
                 .child(choice(&p, Look::Tool, "No", move |_| no.ask_delete(false)));
@@ -104,7 +104,7 @@ impl Component for Head {
                 .cross_align(Alignment::Center)
                 .spacing(4.0)
                 .child(icon(icons::TRASH, p.muted, 14.0))
-                .child(label().text("Delete").font_size(12.0));
+                .child(label().text("Delete").font_size(font::CAPTION));
             let b = button(&p, Look::Tool).padding((2.0, 6.0)).child(label);
             Tip::new(d.tip).child(pressable(b, move |_| panel.ask_delete(true)))
         });
@@ -125,7 +125,7 @@ impl Component for Head {
             .child(
                 label()
                     .text(self.note.clone())
-                    .font_size(11.0)
+                    .font_size(font::OVERLINE)
                     .color(p.muted),
             )
             .maybe_child(tools)
@@ -158,7 +158,7 @@ impl Component for Prompt {
             .width(Size::fill())
             .in_band()
             .font_family("monospace") // Menlo on macOS: daemon.rs registers it
-            .font_size(12.0)
+            .font_size(font::CODE)
             .color(p.muted)
             .max_lines(folded.then_some(FOLDED));
         // an ellipsis only while folded: Skia draws an ellipsized paragraph
@@ -172,13 +172,10 @@ impl Component for Prompt {
             let says = if all() { "Show less" } else { "Show all" };
             choice(&p, Look::Tool, says, move |_| all.toggle())
         });
-        rect()
-            .width(Size::fill())
+        card(&p)
             .spacing(4.0)
-            .padding((8.0, 10.0))
-            .corner_radius(6.0)
-            .background(p.soft)
-            .child(head(&p, title).font_size(12.0))
+            .padding((10.0, 12.0))
+            .child(head(&p, title).font_size(font::CAPTION))
             .child(body)
             .maybe_child(toggle)
     }
@@ -305,7 +302,7 @@ impl Component for DictationCard {
             let g = rect().width(Size::fill()).spacing(4.0).children(g);
             match side {
                 Some(after) => g.padding((2.0, 0.0, 2.0, 12.0)).border(bar(if after {
-                    p.accent
+                    p.mark
                 } else {
                     p.line
                 })),

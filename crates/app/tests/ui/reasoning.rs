@@ -44,6 +44,14 @@ pub fn an_answers_thinking_opens_and_folds_on_a_press(proxy: &LaunchProxy) {
         paragraph_with(&t, TRACE).is_none(),
         "a second press hides it"
     );
+    // the whole row presses, not just its words: far right, past the title
+    let words = label_at(&t, row).expect("the folded row");
+    t.click_cursor((f64::from(WINDOW.0) - 40.0, f64::from(words.center().y)));
+    settle(&mut t);
+    assert!(
+        paragraph_with(&t, TRACE).is_some(),
+        "a press at the row's end shows it"
+    );
 }
 
 /// Where the Thinking row is, after a press on it.
@@ -114,10 +122,9 @@ fn text_from(t: &TestingRunner, start: &str) -> Option<String> {
     })
 }
 
-/// An opened long trace sits in a box of its own scroll, under its row: a
-/// wheel over it scrolls the trace, not the chat, and the Fold at its end
-/// folds it.
-pub fn a_long_trace_scrolls_in_its_box_and_folds_from_its_end(proxy: &LaunchProxy) {
+/// An opened long trace shows whole, under its row, with no box of its own
+/// scroll: a wheel over it scrolls the chat, and the Fold at its end folds it.
+pub fn a_long_trace_shows_whole_and_folds_from_its_end(proxy: &LaunchProxy) {
     let mut chat = named("Why blue?");
     chat.messages[1].thinking = (0..80)
         .map(|i| format!("Step {i}: check the sky.\n"))
@@ -131,26 +138,28 @@ pub fn a_long_trace_scrolls_in_its_box_and_folds_from_its_end(proxy: &LaunchProx
     press_label(&mut t, "Thinking");
     shot(&mut t, "thinking-box-open");
     let row = label_at(&t, "Thinking").expect("the row");
-    let fold = label_at(&t, "Fold").expect("a Fold at the end");
-    let tall = fold.min_y() - row.max_y();
-    assert!(tall > 100.0 && tall < 260.0, "a bounded box: {tall}");
-    let (_, text) = paragraph_with(&t, "Step 0:").expect("the trace");
-    let inside = (f64::from(text.center().x), f64::from(row.max_y() + 60.0));
+    let (_, first) = paragraph_with(&t, "Step 0:").expect("the trace");
+    // 80 lines of 12 pt text, none cut off by a box
+    assert!(first.height() > 900.0, "the whole trace: {first:?}");
+    let inside = (f64::from(first.center().x), f64::from(row.max_y() + 60.0));
     for _ in 0..4 {
         t.scroll(inside, (0.0, -40.0));
         settle(&mut t);
     }
     shot(&mut t, "thinking-box-scrolled");
-    let (_, moved) = paragraph_with(&t, "Step 0:").expect("the trace");
+    let moved = label_at(&t, "Thinking").expect("the row");
     assert!(
-        moved.min_y() < text.min_y() - 50.0,
-        "scrolled inside: {text:?} -> {moved:?}"
+        moved.min_y() < row.min_y() - 50.0,
+        "the chat scrolled: {row:?} -> {moved:?}"
     );
-    let still = label_at(&t, "Thinking").expect("the row");
-    assert!(
-        (still.min_y() - row.min_y()).abs() < 1.0,
-        "the chat stayed: {row:?} -> {still:?}"
-    );
+    for _ in 0..60 {
+        // clear of the composer at the window's foot
+        if label_at(&t, "Fold").is_some_and(|f| f.max_y() < WINDOW.1 / 2.0) {
+            break;
+        }
+        t.scroll(inside, (0.0, -80.0));
+        settle(&mut t);
+    }
     press_label(&mut t, "Fold");
     shot(&mut t, "thinking-box-folded");
     assert!(

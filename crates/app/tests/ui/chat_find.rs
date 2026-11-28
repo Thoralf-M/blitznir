@@ -98,7 +98,18 @@ fn chat_open(
     Fake,
     std::sync::Arc<blitznir_app::panel::Panel>,
 ) {
-    let chat = long_chat();
+    chat_open_with(proxy, name, long_chat())
+}
+
+fn chat_open_with(
+    proxy: &LaunchProxy,
+    name: &str,
+    chat: blitznir_core::store::Chat,
+) -> (
+    TestingRunner,
+    Fake,
+    std::sync::Arc<blitznir_app::panel::Panel>,
+) {
     let platform = fake();
     let cfg = blitznir_core::config::Config::default();
     let id = chat.id.clone();
@@ -184,7 +195,8 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
 pub fn a_right_click_offers_copy_select_all_and_find(proxy: &LaunchProxy) {
     let (mut t, platform, _) = chat_open(proxy, "chat-menu");
     let right_click = |t: &mut TestingRunner| {
-        let (_, at) = paragraph_with(t, "Both work").expect("the answer");
+        // its last line: the chat opens at its end
+        let (_, at) = paragraph_with(t, LAST_LINE).expect("the answer");
         let cursor = (f64::from(at.min_x()) + 4.0, f64::from(at.center().y));
         t.move_cursor(cursor);
         for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
@@ -202,9 +214,9 @@ pub fn a_right_click_offers_copy_select_all_and_find(proxy: &LaunchProxy) {
     assert!(label_at(&t, "Find in Chat").is_some(), "Find in Chat");
     assert!(label_at(&t, "Copy").is_none(), "nothing selected: no Copy");
     press_label(&mut t, "Select All");
-    assert!(!lit(&t, "Both work").is_empty(), "the chat selected");
+    assert!(!lit(&t, LAST_LINE).is_empty(), "the chat selected");
     right_click(&mut t);
-    assert!(!lit(&t, "Both work").is_empty(), "a right-click keeps it");
+    assert!(!lit(&t, LAST_LINE).is_empty(), "a right-click keeps it");
     press_label(&mut t, "Copy");
     std::thread::sleep(std::time::Duration::from_millis(300)); // a copy's thread
     let copied = platform.clipboard();
@@ -256,4 +268,57 @@ pub fn the_bar_goes_with_its_chat_and_keeps_the_keys_typing(proxy: &LaunchProxy)
     t.write_text("yo");
     settle(&mut t);
     assert_eq!(panel.ui().composer.text, "hiyo", "then the composer's");
+}
+
+/// A thinking trace, folded, with the query in it: Find opens it, marks
+/// its match as in the answer (yellow, its text black) and steps through it
+/// in reading order: the trace sits above its answer.
+pub fn a_folded_thinking_trace_with_a_match_opens_marked(proxy: &LaunchProxy) {
+    let mut chat = long_chat();
+    chat.messages[1].thinking = "First: is atomic needed?".into();
+    let (mut t, platform, _) = chat_open_with(proxy, "chat-find-trace", chat);
+    assert!(marked(&t, "atomic").is_empty(), "folded, nothing found yet");
+    command(&mut t, "f", false);
+    t.write_text("atomic");
+    settle(&mut t);
+    animate(&mut t, 500); // the trace opens, then scrolls into view
+    shot(&mut t, "chat-find-trace");
+    assert_eq!(
+        marked(&t, "atomic").len(),
+        1,
+        "the trace open, its match marked"
+    );
+    assert!(
+        label_at(&t, "1 of 4").is_some(),
+        "its match first, then the answer's 3"
+    );
+    let (_, share, at) = marked(&t, "atomic")[0];
+    let y = at.min_y() + share * at.height();
+    assert!(
+        y > 0.0 && y < WINDOW.1,
+        "scrolled into view: y {y} in {at:?}"
+    );
+    assert!(
+        lit(&t, "Atomic:").is_empty(),
+        "the trace's: no answer text selected"
+    );
+    key(&mut t, NamedKey::Enter, false);
+    assert!(
+        label_at(&t, "2 of 4").is_some(),
+        "Return: the answer's first"
+    );
+    key(&mut t, NamedKey::Enter, true);
+    assert!(
+        label_at(&t, "1 of 4").is_some(),
+        "⇧Return: back into the trace"
+    );
+    key(&mut t, NamedKey::Enter, false);
+    key(&mut t, NamedKey::Escape, false);
+    command(&mut t, "c", false);
+    wait_for("the match copied", || !platform.clipboard().is_empty());
+    assert_eq!(
+        platform.clipboard(),
+        "Atomic",
+        "the answer's match selected"
+    );
 }

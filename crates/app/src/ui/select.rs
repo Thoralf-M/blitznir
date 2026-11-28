@@ -20,6 +20,8 @@ pub struct Selectable {
     layer: Layer,
     max_lines: Option<usize>,
     in_band: bool,
+    /// Find's marks, painted behind the text (marks.rs).
+    marks: Option<super::marks::Marks>,
     key: DiffKey,
 }
 
@@ -74,8 +76,15 @@ impl Selectable {
             layer: Layer::default(),
             max_lines: None,
             in_band: false,
+            marks: None,
             key: DiffKey::None,
         }
+    }
+
+    /// Find's marks over its text (its spans black there already).
+    pub fn marks(mut self, marks: super::marks::Marks) -> Self {
+        self.marks = Some(marks).filter(|m| !m.found.is_empty());
+        self
     }
 
     pub fn span(mut self, span: impl Into<Span<'static>>) -> Self {
@@ -278,7 +287,8 @@ impl Component for Selectable {
         let hovering = use_state(|| false);
         let beam = use_state(|| false);
         let a11y_id = use_a11y();
-        let select = super::style::use_palette().select;
+        let palette = super::style::use_palette();
+        let select = palette.select;
         let drag_origin = use_state(|| None::<()>);
 
         if value.as_str() != editable.editor().read().rope() {
@@ -306,7 +316,10 @@ impl Component for Selectable {
             .holder(holder.read().clone())
             .cursor([CursorIcon::Default, CursorIcon::Text][usize::from(beam())])
             .cursor_color(Color::BLACK)
-            .highlights(highlights.map(|h| vec![h]))
+            .highlights(match &self.marks {
+                Some(m) => m.lit(highlights),
+                None => highlights.map(|h| vec![h]),
+            })
             .highlight_color(select);
         let mut paragraph = drag(
             paragraph,
@@ -320,7 +333,12 @@ impl Component for Selectable {
         for span in &self.spans {
             paragraph = paragraph.span(span.clone());
         }
-        paragraph
+        match self.marks.clone() {
+            Some(m) => m
+                .behind(&palette, paragraph, holder.read().clone())
+                .into_element(),
+            None => paragraph.into_element(),
+        }
     }
 
     fn render_key(&self) -> DiffKey {
