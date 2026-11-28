@@ -25,8 +25,8 @@ You are a helpful assistant. Answer the user's questions concisely, in the same 
 Nothing selected: the image(s) are the input. `{task}` is one of the two blocks after it.
 
 ```text
-The attached image(s) contain text — a screenshot, photo or scan. Read that text carefully. {task}
-Output ONLY the resulting text, as plain text: no commentary, no notes, no headings, no options, and do not describe the image.
+The attached image(s) are a screenshot, photo or scan, usually of text. Read any text carefully. {task}
+Output ONLY the result, as plain text: no commentary, no notes, no headings, no options.
 ```
 
 The task with an instruction:
@@ -38,7 +38,7 @@ Then follow this instruction on it: "{instruction}".
 The task without one:
 
 ```text
-Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos — nothing else.
+Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos, and do not describe the image. If the image(s) hold no readable text, describe what they show instead.
 ```
 
 With a selected text, the image(s) are context instead: this goes before the rewrite's own prompt.

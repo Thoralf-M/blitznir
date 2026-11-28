@@ -151,3 +151,45 @@ fn an_instruction_with_nothing_selected_is_what_was_asked() {
     let no_prompt = row("x", "", &Made::new("write-out", "Write out", None));
     assert_eq!(no_prompt.asked(), None);
 }
+
+#[test]
+fn a_rewrite_keeps_its_images_until_its_row_goes() {
+    let t = tmp(2);
+    let image = |n: &str| t.1.images().join(n);
+    for n in ["a.url", "b.url"] {
+        t.0.put_image(n, "data:image/png;base64,AA").unwrap();
+    }
+    t.0.put_original("a.url", b"png").unwrap();
+    let with = |names: &[&str]| Made {
+        images: names.iter().map(|n| n.to_string()).collect(),
+        ..made("rewrite")
+    };
+    t.0.add_replacement("Read.", "", &with(&["a.url"])).unwrap();
+    t.0.add_unanswered("", &with(&["b.url"]), Some("down"))
+        .unwrap();
+    let h = t.0.history();
+    assert_eq!(
+        (h[0].images.clone(), h[1].images.clone()),
+        (vec!["b.url".to_string()], vec!["a.url".to_string()])
+    );
+    // old rows without images read; rows without images write none
+    t.0.add_history("said", "live").unwrap();
+    let json = std::fs::read_to_string(t.1.history()).unwrap();
+    assert_eq!(json.matches("\"images\"").count(), 2, "{json}");
+    // capped out (2 replacements kept): its images and original go
+    t.0.add_replacement("Next.", "x", &made("rewrite")).unwrap();
+    assert!(!image("a.url").exists() && !image("a.png").exists());
+    assert!(image("b.url").exists(), "its row is still kept");
+    // the same answer again: one row, the new images not kept
+    t.0.put_image("c.url", "data:image/png;base64,AA").unwrap();
+    t.0.add_replacement("Next.", "x", &with(&["c.url"]))
+        .unwrap();
+    assert!(!image("c.url").exists(), "no row names it");
+    let b =
+        t.0.history()
+            .into_iter()
+            .find(|i| i.failed.is_some())
+            .unwrap();
+    assert!(t.0.remove_history(&b).unwrap());
+    assert!(!image("b.url").exists());
+}

@@ -109,22 +109,6 @@ pub(super) fn rows(store: &Store) -> Vec<ChatRow> {
 }
 
 impl Panel {
-    /// A stored image, decoded once.
-    fn stored(&self, name: &str) -> Option<Shot> {
-        if let Some(shot) = lock(&self.pngs).get(name) {
-            return Some(shot.clone());
-        }
-        let url = self
-            .store
-            .image(name)
-            .map_err(|e| log::warn!("image {name}: {e}"));
-        let png = store::data_url_bytes(&url.ok()?)?;
-        let mut shot = self.shot(String::new(), png, None);
-        shot.stored = Some(name.into()); // its original read when wanted
-        lock(&self.pngs).insert(name.into(), shot.clone());
-        Some(shot)
-    }
-
     /// The window's transcript from the open chat.
     pub(super) fn sync_chat(&self, v: &mut View) {
         let msg = |m: &Message| Msg {
@@ -140,6 +124,8 @@ impl Panel {
         v.ui.chat_id.clone_from(&v.chat.id);
         v.ui.chat_name.clone_from(&v.chat.name);
         v.ui.about.clone_from(&v.chat.about);
+        let about = v.chat.about.iter().flat_map(|h| &h.images);
+        v.ui.about_images = about.filter_map(|n| self.stored(n)).collect();
         v.ui.asking = false;
     }
 

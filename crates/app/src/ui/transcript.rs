@@ -26,11 +26,6 @@ use blitznir_core::{
 use freya::prelude::*;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-/// "16:10" of a message's stamp.
-fn clock(ts: &str) -> String {
-    ts.get(11..16).unwrap_or_default().to_string()
-}
-
 #[derive(PartialEq)]
 struct MessageCard {
     msg: Msg,
@@ -54,6 +49,7 @@ impl Component for MessageCard {
         let m = &self.msg;
         let user = m.role == "user";
         let (copy, text) = (panel.clone(), m.text.clone());
+        let ts = m.ts.get(11..16).unwrap_or_default().to_string(); // "16:10"
         let again_panel = panel.clone();
         let mut meta = rect()
             .horizontal()
@@ -64,7 +60,7 @@ impl Component for MessageCard {
                     .text(if user { "You" } else { "Assistant" })
                     .font_weight(FontWeight::SEMI_BOLD),
             )
-            .child(label().text(clock(&m.ts)).font_size(11.0).color(p.muted))
+            .child(label().text(ts).font_size(11.0).color(p.muted))
             .child(icon_button(&p, icons::COPY, "Copy", true, move |_| {
                 copy.copy(text.clone(), "Copied".into());
             }));
@@ -194,6 +190,7 @@ fn chat(
     let card = ui.about.as_ref().map(|item| {
         let card = DictationCard {
             item: item.clone(),
+            images: ui.about_images.clone(),
             deletable: view::viewing(ui),
             base: 0,
         };

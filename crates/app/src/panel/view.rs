@@ -214,6 +214,8 @@ pub struct Ui {
     pub messages: Vec<Msg>,
     /// The Recent row the open chat is about, shown above its messages.
     pub about: Option<HistoryItem>,
+    /// Its images, as thumbnails under its prompt.
+    pub about_images: Vec<Shot>,
     /// The open view's Delete asks in its head: "Delete this …? Yes / No".
     pub asking: bool,
     pub chats: Vec<ChatRow>,

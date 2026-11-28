@@ -193,7 +193,7 @@ fn entries(panel: &Arc<Panel>, ui: &Ui, rows: &[(usize, &HistoryItem)]) -> Vec<E
             press: EventHandler::new(move |_| out.write_out(Some(text2.clone()))),
         };
         Row {
-            lead: None,
+            lead: (!r.images.is_empty()).then_some(icons::IMAGE), // sent with images
             before: (r.original.as_deref())
                 .filter(|o| !o.is_empty())
                 .map(|o| (one_line(o), true))

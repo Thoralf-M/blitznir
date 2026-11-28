@@ -27,14 +27,20 @@ pub struct HistoryItem {
     /// As `cancelled`, for one whose request failed: the error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
+    /// The images attached to a rewrite or translation: file names in
+    /// `images/`, owned by this row (they go when it goes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
-/// What made a replacement: its mode, its button and the prompt it used.
+/// What made a replacement: its mode, its button, the prompt it used and
+/// the images it was sent with (names in `images/`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Made {
     pub mode: String,
     pub action: Option<String>,
     pub prompt: Option<String>,
+    pub images: Vec<String>,
 }
 
 impl Made {
@@ -43,6 +49,7 @@ impl Made {
             mode: mode.into(),
             action: Some(action.into()),
             prompt,
+            images: vec![],
         }
     }
 }
@@ -122,6 +129,7 @@ fn row(text: &str, original: &str, made: &Made) -> HistoryItem {
         prompt: made.prompt.clone(),
         cancelled: false,
         failed: None,
+        images: made.images.clone(),
     }
 }
 
@@ -162,6 +170,7 @@ impl Store {
     pub fn add_replacement(&self, text: &str, original: &str, made: &Made) -> Result<()> {
         let text = text.trim();
         if text.is_empty() {
+            self.remove_image_files(&made.images); // no row to keep them
             return Ok(());
         }
         self.insert(row(text, original, made))
@@ -190,37 +199,51 @@ impl Store {
         let mut items = self.history();
         let newest = items.iter().find(|i| i.kind() == kind);
         if newest.is_some_and(|i| same(i) && i.original == item.original) {
-            return Ok(()); // the same text again (a recovered recording)
+            // the same text again (a recovered recording): the row stays, its images do not
+            self.remove_image_files(&item.images);
+            return Ok(());
         }
+        let before = items.clone();
         items.retain(|i| !same(i)); // an older copy of its kind moves up
         items.insert(0, item);
         self.cap(&mut items);
-        write_json(&self.paths.history(), &items)
+        self.write_history(&before, &items)
+    }
+
+    /// Write `items` over `before`; the images of rows gone go with them.
+    fn write_history(&self, before: &[HistoryItem], items: &[HistoryItem]) -> Result<()> {
+        write_json(&self.paths.history(), &items)?;
+        let kept: Vec<&String> = items.iter().flat_map(|i| &i.images).collect();
+        let gone = before.iter().flat_map(|i| &i.images);
+        self.remove_image_files(gone.filter(|n| !kept.contains(n)));
+        Ok(())
     }
 
     /// Delete the row equal to `item`, not an index: a dictation that lands
     /// between the render and the click shifts every index. False: gone already.
     pub fn remove_history(&self, item: &HistoryItem) -> Result<bool> {
         let _g = self.guard();
-        let mut items = self.history();
-        let before = items.len();
-        items.retain(|i| i != item);
-        if items.len() == before {
+        let before = self.history();
+        let items: Vec<HistoryItem> = before.iter().filter(|i| *i != item).cloned().collect();
+        if items.len() == before.len() {
             return Ok(false);
         }
-        write_json(&self.paths.history(), &items)?;
+        self.write_history(&before, &items)?;
         Ok(true)
     }
 
     /// Delete every row of `kind`; how many went.
     pub fn clear_history(&self, kind: HistoryKind) -> Result<usize> {
         let _g = self.guard();
-        let mut items = self.history();
-        let before = items.len();
-        items.retain(|i| i.kind() != kind);
-        let gone = before - items.len();
+        let before = self.history();
+        let items: Vec<HistoryItem> = before
+            .iter()
+            .filter(|i| i.kind() != kind)
+            .cloned()
+            .collect();
+        let gone = before.len() - items.len();
         if gone > 0 {
-            write_json(&self.paths.history(), &items)?;
+            self.write_history(&before, &items)?;
         }
         Ok(gone)
     }

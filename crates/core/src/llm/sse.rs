@@ -125,7 +125,7 @@ pub(super) fn escalate(body: &mut Value, reasoning: &str, looped: bool, ceiling:
     let n = reasoning.chars().count();
     if !looped && budget < ceiling {
         log::warn!(
-            "out of tokens at max_tokens={budget} ({n} chars of reasoning) — retrying with max_tokens={ceiling}"
+            "no answer at max_tokens={budget} ({n} chars of reasoning) — retrying with max_tokens={ceiling}"
         );
         body["max_tokens"] = ceiling.into();
         return true;
@@ -183,8 +183,10 @@ impl Attempt {
             ))),
             Ended::Whole if !self.content.is_empty() => Ok(self.content),
             Ended::Whole if n == 0 => Err(Error::Llm("the model returned nothing".into())),
+            // "stop", not "length": the model chose to answer nothing; the
+            // budget was not what ran out
             Ended::Whole => Err(Error::Llm(format!(
-                "the model returned nothing — it spent the whole token budget reasoning ({n} chars); {fix}"
+                "the model returned nothing: it stopped after {n} chars of reasoning without an answer"
             ))),
         }
     }

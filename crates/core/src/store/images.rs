@@ -1,4 +1,4 @@
-//! A chat's images in images/: `<id>.url`, the data URL sent to the model
+//! A chat's and a history row's images in images/: `<id>.url`, the data URL sent to the model
 //! (downscaled), and beside it `<id>.png`, the image as attached, when
 //! that was larger: what the large view shows and Copy copies.
 
@@ -53,7 +53,12 @@ impl Store {
 
     /// Delete the image files of `messages`, originals included.
     pub fn remove_images<'a>(&self, messages: impl IntoIterator<Item = &'a Message>) {
-        for name in messages.into_iter().flat_map(|m| &m.images) {
+        self.remove_image_files(messages.into_iter().flat_map(|m| &m.images));
+    }
+
+    /// Delete image files `names`, originals included.
+    pub(super) fn remove_image_files<'a>(&self, names: impl IntoIterator<Item = &'a String>) {
+        for name in names {
             if let Some(file) = Path::new(name).file_name() {
                 let _ = std::fs::remove_file(self.paths.images().join(file));
             }

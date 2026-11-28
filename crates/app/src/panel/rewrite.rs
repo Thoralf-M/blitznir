@@ -8,6 +8,7 @@ use super::{
     view::{self, Busy, MOD, Shot, View},
 };
 use blitznir_core::{
+    config::Button,
     jobs::{self, Delivered, Route, Unfinished},
     llm::CancellationToken,
     lock,
@@ -94,18 +95,7 @@ impl Panel {
         let text = selection.unwrap_or_default();
         let cfg = self.cfg();
         let (ep, model) = self.target(&cfg)?;
-        let dictated = lock(&self.view).dictation.clone();
-        let button = match &dictated {
-            Some((prompt, _)) => Some(blitznir_core::config::Button {
-                label: "Dictation rewrite".into(),
-                prompt: prompt.clone(),
-                enter: false,
-                chat_enter: false,
-                hotkey: vec![],
-            }),
-            None => cfg.actions.get(action).cloned(),
-        };
-        let button = button.ok_or("That button is gone from the settings")?;
+        let button = (self.button(&cfg, action)).ok_or("That button is gone from the settings")?;
         let translate = kind == Kind::Translate;
         let route = Route::new(kind, editable, prev);
         let (doing, made) = doing(translate, quick, &button.label);
@@ -122,7 +112,14 @@ impl Panel {
         let i = Some(instruction.as_str());
         let prompt =
             (!translate).then(|| tasks::rewrite_prompt(&cfg, &text, &own, i, !images.is_empty()));
-        let made = Arc::new(Mutex::new(Made { prompt, ..made }));
+        // named now, written on the job's thread and kept with its history row
+        let named = Panel::named(&shots);
+        let made = Made {
+            prompt,
+            images: named.iter().map(|(n, _)| n.clone()).collect(),
+            ..made
+        };
+        let made = Arc::new(Mutex::new(made));
         let shown = (route == Route::Show).then(|| (text.clone(), shots));
         let original = text.clone();
         self.with_ui(|ui| ui.preview.clear());
@@ -133,6 +130,9 @@ impl Panel {
         });
         // on the job's own thread, where blocking is allowed
         let work = move |me: &Panel, cancel: &CancellationToken| {
+            for (name, shot) in &named {
+                me.keep_shot(name, shot)?;
+            }
             let mut on = me.deltas(cancel);
             let c = &me.client;
             let (own, i) = if translate {
@@ -149,6 +149,20 @@ impl Panel {
             let made = lock(&made).clone();
             me.deliver(out, &made, route, shown, &original);
         })
+    }
+
+    /// The button that runs: a dictation's own rewrite, else action `action`.
+    fn button(&self, cfg: &blitznir_core::config::Config, action: usize) -> Option<Button> {
+        match lock(&self.view).dictation.clone() {
+            Some((prompt, _)) => Some(Button {
+                label: "Dictation rewrite".into(),
+                prompt,
+                enter: false,
+                chat_enter: false,
+                hotkey: vec![],
+            }),
+            None => cfg.actions.get(action).cloned(),
+        }
     }
 
     /// Paste `text` into the app the panel came from; None = the open chat's

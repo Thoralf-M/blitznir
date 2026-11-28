@@ -290,3 +290,67 @@ pub fn a_rewrite_with_an_image_keeps_the_buttons_prompt(proxy: &LaunchProxy) {
         "the image: {body}"
     );
 }
+
+/// An image read with nothing selected stays with its history row: the row
+/// opened shows it as a thumbnail that opens large; a row stored without
+/// images opens as before.
+pub fn a_rewrites_images_show_in_its_history_row(proxy: &LaunchProxy) {
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(400, 300, image::Rgb([40, 120, 200]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("a PNG");
+    let mut platform = FakePlatform::new();
+    platform.editable = Some(true);
+    *lock(&platform.image) = Some(png);
+    let platform = Arc::new(platform);
+    let (url, _) = capturing_endpoint("Read from the image.");
+    let old = r#"[{"text":"Old.","mode":"rewrite","ts":"2020-01-02T09:30:00","original":"old"}]"#;
+    let history = data_dir("history-image").join("history.json");
+    let seed = |_: &_| std::fs::write(&history, old).expect("an old row");
+    let cfg = local_config(&url);
+    let panel = panel_seeded(proxy, "history-image", &[], platform.clone(), cfg, seed);
+    panel.open(Mode::Rewrite, Some(String::new())); // nothing selected
+    wait_for("the open", || panel.ui().selection.as_deref() == Some(""));
+    panel.paste_image(true);
+    wait_for("the image attached", || panel.ui().images.len() == 1);
+    panel.run(Kind::Rewrite, 0);
+    wait_for("the row", || panel.ui().recent.len() == 2);
+    let row = panel.ui().recent[0].clone();
+    assert_eq!(row.text, "Read from the image.");
+    assert_eq!(row.images.len(), 1, "kept with its image");
+    let file = data_dir("history-image")
+        .join("images")
+        .join(&row.images[0]);
+    assert!(file.exists(), "written to images/");
+    panel.open_recent(0);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    shot(&mut t, "history-image-row");
+    let thumbs = super::view::images(&t);
+    assert_eq!(thumbs.len(), 1, "its thumbnail: {thumbs:?}");
+    assert!(thumbs[0].height() <= 90.0, "a thumbnail");
+    let thumb = thumbs[0];
+    t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
+    settle(&mut t);
+    shot(&mut t, "history-image");
+    let large = super::view::images(&t)[0];
+    assert_eq!(
+        (large.width(), large.height()),
+        (400.0, 300.0),
+        "shown large"
+    );
+    t.press_key(Key::Named(NamedKey::Escape));
+    settle(&mut t);
+    panel.open_recent(1); // the row from before images were kept
+    settle(&mut t);
+    assert_eq!(
+        panel.ui().about.as_ref().map(|h| h.text.as_str()),
+        Some("Old.")
+    );
+    assert!(
+        super::view::images(&t).is_empty(),
+        "no images, no thumbnails"
+    );
+}

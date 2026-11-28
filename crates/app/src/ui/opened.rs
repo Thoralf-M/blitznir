@@ -10,9 +10,13 @@ use super::{
     section::choice,
     select::Selectable,
     style::{Look, button, head, pressable, use_palette},
+    thumbs::{Shown, thumbs},
     tip::Tip,
 };
-use crate::panel::{Panel, view::Ui};
+use crate::panel::{
+    Panel,
+    view::{Shot, Ui},
+};
 use blitznir_core::{
     markdown::{Block, select},
     store::{HistoryItem, HistoryKind},
@@ -224,12 +228,14 @@ pub fn parts(h: &HistoryItem) -> Vec<Part> {
 
 /// The history row a chat is about, as its first turn: its head (what it
 /// is, its stamp, Copy, Write out and, while only it is read, Delete). A
-/// replacement shows the prompt it came from and the selection it
-/// replaced, muted, before the result. Its parts are pieces of the chat's
-/// selection from `base` on.
+/// replacement shows the prompt it came from, the images sent with it and
+/// the selection it replaced, muted, before the result. Its parts are
+/// pieces of the chat's selection from `base` on.
 #[derive(PartialEq)]
 pub struct DictationCard {
     pub item: HistoryItem,
+    /// Its images, each opened large on a press, with a Copy.
+    pub images: Vec<Shot>,
     pub deletable: bool,
     pub base: usize,
 }
@@ -282,6 +288,8 @@ impl Component for DictationCard {
             }
         }
         let p = use_palette();
+        let (panel, shown) = (use_consume::<Arc<Panel>>(), use_consume::<Shown>());
+        let images = thumbs(&p, &self.images, (&panel, false), shown);
         // Before and After as quotes: a grey bar for what was, the accent
         // for what replaced it
         let groups = groups.into_iter().map(|(side, g)| {
@@ -310,6 +318,7 @@ impl Component for DictationCard {
             .spacing(12.0)
             .child(top)
             .maybe_child(prompt)
+            .maybe_child(images)
             .children(groups.collect::<Vec<Element>>())
     }
 }

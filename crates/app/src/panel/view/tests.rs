@@ -92,6 +92,7 @@ fn a_recent_row_is_read_until_something_is_asked() {
         prompt: None,
         cancelled: false,
         failed: None,
+        images: vec![],
     });
     assert!(viewing(&ui));
     assert_eq!(ui.about.as_ref().unwrap().what(), "Dictation");

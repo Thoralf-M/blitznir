@@ -50,7 +50,7 @@ pub fn a_slow_scroll_up_near_the_bottom_stays_where_it_went(proxy: &LaunchProxy)
 }
 
 /// The pictures laid out (not the icons), largest first.
-fn images(t: &TestingRunner) -> Vec<Area> {
+pub fn images(t: &TestingRunner) -> Vec<Area> {
     let mut all = t.find_many(|node, e| {
         let area = node.layout().area;
         Image::try_downcast(e)

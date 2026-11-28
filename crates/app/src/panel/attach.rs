@@ -64,6 +64,35 @@ impl Panel {
         }
     }
 
+    /// `shots` with fresh names in images/ ([`store::Store::image_name`]).
+    pub(super) fn named(shots: &[Shot]) -> Vec<(String, Shot)> {
+        let name = |s: &Shot| (store::Store::image_name(), s.clone());
+        shots.iter().map(name).collect()
+    }
+
+    /// A stored image, decoded once.
+    pub(super) fn stored(&self, name: &str) -> Option<Shot> {
+        if let Some(shot) = lock(&self.pngs).get(name) {
+            return Some(shot.clone());
+        }
+        let url = self
+            .store
+            .image(name)
+            .map_err(|e| log::warn!("image {name}: {e}"));
+        let png = store::data_url_bytes(&url.ok()?)?;
+        let mut shot = self.shot(String::new(), png, None);
+        shot.stored = Some(name.into()); // its original read when wanted
+        lock(&self.pngs).insert(name.into(), shot.clone());
+        Some(shot)
+    }
+
+    /// [`Panel::put_shot`], and shown from memory from now on.
+    pub(super) fn keep_shot(&self, name: &str, shot: &Shot) -> blitznir_core::Result<()> {
+        self.put_shot(name, shot)?;
+        lock(&self.pngs).insert(name.into(), shot.clone());
+        Ok(())
+    }
+
     /// A Copy button, on a thread of its own: on Linux the clipboard waits
     /// for the GTK thread.
     pub fn copy(self: &Arc<Self>, text: String, said: String) {

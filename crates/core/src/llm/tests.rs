@@ -198,7 +198,12 @@ async fn no_second_retry_and_none_at_the_ceiling() {
     let empty = || Reply::Sse(vec![thinking("reasoning", "thinking…"), done()]);
     let m = mock(vec![empty(), empty()], "");
     let err = ask(&m, 100).await.0.unwrap_err().to_string();
-    assert!(err.contains("reasoning (9 chars)"), "{err}");
+    assert!(err.contains("after 9 chars of reasoning"), "{err}");
+    // it stopped by itself: no blame on the budget, nor on reasoning
+    assert!(
+        !err.contains("budget") && !err.contains("pick a model"),
+        "{err}"
+    );
     m.server.join().unwrap();
     let m = mock(vec![empty()], "");
     assert!(ask(&m, MAX_TOKENS_CEILING).await.0.is_err());

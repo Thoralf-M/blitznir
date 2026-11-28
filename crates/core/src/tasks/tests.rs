@@ -375,3 +375,19 @@ fn images_with_a_selection_are_context_for_the_rewrite() {
     let alone = rewrite_body(&cfg, "m", "", own, None, &img);
     assert_eq!(alone["messages"][0]["content"][0]["text"], reads.as_str());
 }
+
+#[test]
+fn an_image_without_text_still_gets_an_answer() {
+    // told only to transcribe, a picture without text was answered with nothing
+    let cfg = Config::default();
+    let img = ["data:image/png;base64,AA".to_string()];
+    let alone = rewrite_body(&cfg, "m", "", "", None, &img);
+    let asked = alone["messages"][0]["content"][0]["text"].as_str().unwrap();
+    assert!(asked.contains("no readable text, describe what they show instead"));
+    let told = rewrite_body(&cfg, "m", "", "", Some("Sum it up"), &img);
+    let told = told["messages"][0]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        !told.contains("description"),
+        "an instruction says what to do"
+    );
+}

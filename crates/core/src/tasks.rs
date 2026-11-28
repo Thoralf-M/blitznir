@@ -96,12 +96,13 @@ pub const CHAT_PLAIN_SYSTEM: &str = "You are a helpful assistant. Answer the use
 
 /// A rewrite with nothing selected: the image(s) hold the text to work on.
 pub const REWRITE_IMAGE_PROMPT: &str = "\
-The attached image(s) contain text — a screenshot, photo or scan. Read that \
-text carefully. {task}
-Output ONLY the resulting text, as plain text: no commentary, no notes, no \
-headings, no options, and do not describe the image.";
+The attached image(s) are a screenshot, photo or scan, usually of text. Read \
+any text carefully. {task}
+Output ONLY the result, as plain text: no commentary, no notes, no headings, no options.";
 const IMAGE_TASK_INSTRUCTION: &str = "Then follow this instruction on it: \"{instruction}\".";
-const IMAGE_TASK_TRANSCRIBE: &str = "Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos — nothing else.";
+/// Only told to transcribe a picture without text, a reasoner answered nothing
+/// (Inkling 2 Mini, 3 of 3); offered a description, it answered 3 of 3.
+const IMAGE_TASK_TRANSCRIBE: &str = "Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos, and do not describe the image. If the image(s) hold no readable text, describe what they show instead.";
 /// Before a rewrite of a selected text with image(s): context, not input.
 const IMAGE_CONTEXT: &str = "The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.";
 
