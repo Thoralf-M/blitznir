@@ -222,7 +222,16 @@ pub fn a_drag_in_shown_text_past_the_bottom_scrolls_and_selects_on(proxy: &Launc
     settle(&mut t);
     let below = (start.0, f64::from(WINDOW.1) - 10.0); // over the composer
     t.move_cursor(below);
-    t.poll(Duration::from_millis(16), Duration::from_millis(3000));
+    // held there it scrolls a step a frame: until the end shows, as a slow
+    // runner (CI's macOS) took longer than a fixed 3 s
+    for _ in 0..60 {
+        t.poll(Duration::from_millis(16), Duration::from_millis(250));
+        let end = paragraph_with(&t, "Line 80 of").map(|(_, at)| at.max_y());
+        if end.is_some_and(|y| y < WINDOW.1) {
+            break;
+        }
+    }
+    t.poll(Duration::from_millis(16), Duration::from_millis(300)); // and its selection catches up
     shot(&mut t, "drag-scroll-shown");
     let (lit, at) = paragraph_with(&t, "Line 80 of").expect("still laid out");
     t.release_cursor(below);

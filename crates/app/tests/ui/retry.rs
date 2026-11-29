@@ -230,7 +230,9 @@ pub fn a_chat_image_copies_and_shows_as_attached(proxy: &LaunchProxy) {
     *lock(&platform.image) = None;
     settle(&mut t);
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
-    settle(&mut t);
+    // the original decodes off the frame: on CI's macOS runner it was not
+    // up yet after one settle (the thumbnail was the largest image shown)
+    super::view::decoded(&mut t, 2);
     shot(&mut t, "image-copy-large");
     the_viewer_zooms_drags_copies_and_closes(&mut t, &platform, &png);
     t.click_cursor((f64::from(thumb.min_x()) + 10.0, f64::from(thumb.center().y)));
