@@ -83,6 +83,8 @@ pub struct Dictator {
     words: Arc<Mutex<Option<std::time::Instant>>>,
     /// The stop phrase that ended the running session, if one did (`Opts::stop`).
     said_stop: Arc<Mutex<(String, bool)>>,
+    /// The command the running session's final pass took off (`Opts::left`).
+    said_left: Arc<Mutex<Option<String>>>,
     /// The wake phrase as the transcript that caught it wrote it.
     heard_head: Mutex<String>,
     /// The running session's live text (`Opts::text`).
@@ -106,6 +108,7 @@ impl Dictator {
             rec: Mutex::new(None),
             words: Arc::default(),
             said_stop: Arc::default(),
+            said_left: Arc::default(),
             heard_head: Mutex::default(),
             live: Arc::default(),
             now: Mutex::new(Now {
@@ -133,6 +136,11 @@ impl Dictator {
     /// said: it is taken off the text (call before the press that stops it).
     pub fn stopped_by(&self, phrase: &str, command: bool) {
         *lock(&self.said_stop) = (phrase.to_string(), command);
+    }
+
+    /// The command the last session's final pass took off its end, once.
+    pub fn take_left(&self) -> Option<String> {
+        lock(&self.said_left).take()
     }
 
     /// Starts a live session from `feed` if none runs: checked and started
@@ -205,6 +213,7 @@ impl Dictator {
                 lock(&self.words).take();
                 lock(&self.live).clear();
                 *lock(&self.said_stop) = Default::default();
+                lock(&self.said_left).take();
                 let stop = Arc::new(AtomicBool::new(false));
                 now.phase = if live { Phase::Live } else { Phase::Batch };
                 now.stop = Some(stop.clone());
@@ -270,6 +279,7 @@ impl Dictator {
         }
         opts.words = self.words.clone();
         opts.stop = self.said_stop.clone();
+        opts.left = self.said_left.clone();
         opts.text = self.live.clone();
         let text = match lock(&self.rec).as_mut() {
             Some(rec) => {

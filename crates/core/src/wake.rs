@@ -152,7 +152,7 @@ impl Wake {
     }
 }
 
-pub use leftover::{spelt, strip_leftover};
+pub use leftover::{leftover_command, spelt, strip_leftover};
 pub use text::{
     command_like, command_tail, drop_last_sentence, is_command, said, said_last, said_prefix,
     strip_from, strip_head, strip_tail,

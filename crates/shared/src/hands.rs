@@ -302,7 +302,20 @@ impl Driver {
         let to = self.platform.focused_app();
         self.last = arm.then_some((to, text));
         self.listener.ended(to, arm, now);
-        match self.then.take() {
+        // only the final pass caught it (the live text never had it): its
+        // cut is made, so its deed too
+        let left = self.dictator.take_left();
+        let after = self.then.take().or_else(|| {
+            let (w, _) = self.on.as_ref()?;
+            let left = left?;
+            log::info!("wake: command taken off at the end: {left:?}");
+            match left {
+                c if c == w.send => Some(After::Send),
+                c if c == w.scratch => Some(After::Scratch),
+                _ => None,
+            }
+        });
+        match after {
             Some(After::Scratch) => self.scratch_back(true),
             Some(After::Send) => match self.listener.hit(Kind::Send, now) {
                 Some(Act::Send(to)) => self.send(to),

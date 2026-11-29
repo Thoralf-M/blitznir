@@ -54,6 +54,9 @@ pub struct Opts {
     pub tail: String,
     /// `[wake]`'s commands: one left at the end comes off ([`crate::wake::strip_leftover`]).
     pub commands: Vec<String>,
+    /// The command the final pass took off the end, set as it did: the
+    /// dictation's end then does it (hands-free reads it).
+    pub left: Arc<Mutex<Option<String>>>,
     /// `[wake] wake`, for a dictation the wake phrase started: its end, heard
     /// first, is taken off the text; "" otherwise.
     pub head: String,
@@ -115,6 +118,7 @@ impl Opts {
             vocab: Vocab::new(&cfg.vocabulary).unwrap_or_default(),
             stop: Arc::default(),
             commands: cfg.wake.commands(),
+            left: Arc::default(),
             head: String::new(),
             tail: String::new(),
             text: Arc::default(),
@@ -356,7 +360,14 @@ impl Session<'_> {
             true => crate::wake::strip_tail(&text, tail),
             false => text,
         };
-        let text = crate::wake::strip_leftover(&text, &self.opts.commands);
+        let text = match crate::wake::leftover_command(&text, &self.opts.commands) {
+            Some((kept, command)) => {
+                log::info!("final pass: a command left at the end came off: {command:?}");
+                *crate::lock(&self.opts.left) = Some(command);
+                kept
+            }
+            None => text,
+        };
         let text = match self.opts.end_period {
             true => text,
             false => crate::textproc::without_end_period(&text).to_string(),
@@ -371,6 +382,14 @@ impl Session<'_> {
         if self.opts.hold {
             return text; // the rewrite types it
         }
+        // counts only, never the text: whether a cut reached the screen
+        let (back, add) = crate::textproc::typing_diff(&self.typer.typed, &text);
+        log::info!(
+            "final pass: {} chars on screen, {} final: {back} back, {} typed",
+            self.typer.typed.chars().count(),
+            text.chars().count(),
+            add.chars().count()
+        );
         // kept from the screen, only its trailing space goes: the screen then
         // holds exactly `text`, as many characters as a rewrite takes back
         if let Err(e) = self.typer.update(self.platform, &text) {
