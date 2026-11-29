@@ -12,6 +12,8 @@ pub(super) fn sound(word: &str) -> String {
         .collect();
     // a German "th" is an s: "that" said as "set"
     let latin = latin.replace("th", "s");
+    // a German "St" is said "scht": "Stopp" reached the speech model as "штоп"
+    let latin = latin.replace("sht", "st");
     for c in latin.chars() {
         let c = match c {
             'b' => 'p',

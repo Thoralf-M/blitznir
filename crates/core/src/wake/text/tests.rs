@@ -210,3 +210,12 @@ fn a_command_run_together_or_in_cyrillic_is_one() {
     assert!(!is_command("Blitz sound.", "blitz send"));
     assert!(!is_command("Blitzkrieg.", scratch));
 }
+
+/// A German "Stopp" starts with "scht": the speech model wrote "Блиц, штоп."
+#[test]
+fn a_german_stop_in_cyrillic_is_the_stop_phrase() {
+    for said in ["Blitz, stopp.", "Блиц, штоп.", "Blitz stop."] {
+        assert!(is_command(said, "blitz stop"), "{said}");
+    }
+    assert!(!is_command("Блин, чтоб", "blitz stop"));
+}
