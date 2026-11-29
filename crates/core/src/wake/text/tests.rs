@@ -219,3 +219,21 @@ fn a_german_stop_in_cyrillic_is_the_stop_phrase() {
     }
     assert!(!is_command("Блин, чтоб", "blitz stop"));
 }
+
+/// The wake phrase said twice or more, as one does who thinks the first
+/// was missed: every repeat comes off; a "Blitz" of the text itself stays.
+#[test]
+fn a_wake_phrase_said_again_comes_off_too() {
+    use super::strip_head;
+    let w = "hey blitz";
+    for t in [
+        "Hey Blitz. Hey Blitz, write a note.",
+        "Hey Blitz, hey Blitz, hey Blitz. Write a note.",
+        "Blitz, hey Blitz write a note.",
+        "Hey Blitz. Blitz. Write a note.",
+    ] {
+        assert_eq!(strip_head(t, w), "Write a note.", "{t}");
+    }
+    assert_eq!(strip_head("Hey Blitz, Blitz is fast.", w), "Blitz is fast.");
+    assert_eq!(strip_head("Hey Blitz, hey you.", w), "Hey you.");
+}

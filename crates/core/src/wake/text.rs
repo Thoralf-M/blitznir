@@ -89,7 +89,17 @@ pub fn said_prefix(text: &str, setting: &str) -> Option<String> {
 pub fn strip_head(text: &str, wake: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     // none found: the dictation began after it, mid-breath ("give me…")
-    let k = head_words(&words, wake).unwrap_or(0);
+    let mut k = head_words(&words, wake).unwrap_or(0);
+    // said again, as one does who thinks the first was missed ("Hey Blitz.
+    // Hey Blitz, write…"): each repeat off too, if whole or closed by a
+    // mark, so "Hey Blitz, Blitz is fast." keeps its "Blitz"
+    while k > 0 {
+        let rest = &words[k..];
+        match head_words(rest, wake) {
+            Some(n) if n >= 2 || rest[n - 1].ends_with(['.', ',', '!', '?', ':', ';']) => k += n,
+            _ => break,
+        }
+    }
     let rest = match k {
         0 => text.to_string(),
         _ => words[k..].join(" "),
