@@ -33,6 +33,20 @@ impl Default for Wake {
 }
 
 impl Wake {
+    /// Its command phrases, while it listens: the final pass takes one off a
+    /// dictation's end that nothing else did.
+    pub fn commands(&self) -> Vec<String> {
+        let all = [&self.stop, &self.send, &self.scratch];
+        match self.enabled {
+            true => all
+                .into_iter()
+                .filter(|c| !c.trim().is_empty())
+                .cloned()
+                .collect(),
+            false => Vec::new(),
+        }
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         if !(1.0..=30.0).contains(&self.quiet_s) {
             return Err("wake.quiet_s must be between 1 and 30".into());

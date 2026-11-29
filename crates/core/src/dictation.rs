@@ -52,6 +52,8 @@ pub struct Opts {
     /// all but exactly, it comes off even when a pause ended it first (the
     /// live text had not caught up with it).
     pub tail: String,
+    /// `[wake]`'s commands: one left at the end comes off ([`crate::wake::strip_leftover`]).
+    pub commands: Vec<String>,
     /// `[wake] wake`, for a dictation the wake phrase started: its end, heard
     /// first, is taken off the text; "" otherwise.
     pub head: String,
@@ -112,6 +114,7 @@ impl Opts {
             // valid: Config::parse compiled it already
             vocab: Vocab::new(&cfg.vocabulary).unwrap_or_default(),
             stop: Arc::default(),
+            commands: cfg.wake.commands(),
             head: String::new(),
             tail: String::new(),
             text: Arc::default(),
@@ -353,6 +356,7 @@ impl Session<'_> {
             true => crate::wake::strip_tail(&text, tail),
             false => text,
         };
+        let text = crate::wake::strip_leftover(&text, &self.opts.commands);
         let text = match self.opts.end_period {
             true => text,
             false => crate::textproc::without_end_period(&text).to_string(),
