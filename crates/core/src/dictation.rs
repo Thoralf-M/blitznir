@@ -11,7 +11,6 @@ use crate::{
     platform::{Platform, Recognizer},
     segmenter::{Out, SegConfig, Segmenter},
     store::Store,
-    textproc::{divergence, typing_diff},
     vocab::Vocab,
 };
 use std::{
@@ -69,9 +68,6 @@ pub struct Opts {
     pub words: Arc<Mutex<Option<Instant>>>,
 }
 
-/// Live corrections are at most this many characters of backspace.
-const MAX_CORRECTION: usize = 30;
-
 /// Where the app is between sessions; the tray shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -124,49 +120,6 @@ impl Opts {
             text: Arc::default(),
             words: Arc::default(),
         }
-    }
-}
-
-/// Keeps the focused field in sync with the evolving text.
-#[derive(Default)]
-struct Typer {
-    typed: String,
-    last: Option<Instant>,
-}
-
-impl Typer {
-    fn update(&mut self, p: &dyn Platform, target: &str) -> Result<()> {
-        if target == self.typed {
-            return Ok(());
-        }
-        let (back, text) = typing_diff(&self.typed, target);
-        p.wait_modifiers_released();
-        p.backspace(back)?;
-        // the shared prefix is what the screen holds, should typing fail now
-        self.typed = target[..target.len() - text.len()].to_string();
-        p.type_text(text)?;
-        self.typed = target.to_string();
-        Ok(())
-    }
-
-    /// Live mode: type `target` unless that shrinks the text or is a big
-    /// correction — allowed only once nothing reached the screen for a while.
-    /// True if it was typed.
-    fn offer(&mut self, p: &dyn Platform, target: &str, now: Instant, o: &Opts) -> Result<bool> {
-        let since = self.last.map(|t| now.saturating_duration_since(t));
-        if since.is_some_and(|s| s < o.type_every) {
-            return Ok(false);
-        }
-        let stale = since.is_none_or(|s| s > o.stale_after);
-        let grows = target.chars().count() >= self.typed.chars().count();
-        let small =
-            target.starts_with(&self.typed) || divergence(target, &self.typed) <= MAX_CORRECTION;
-        let typed = grows && (small || stale);
-        if typed {
-            self.update(p, target)?;
-            self.last = Some(now);
-        }
-        Ok(typed)
     }
 }
 
@@ -413,6 +366,9 @@ impl Session<'_> {
         }
     }
 }
+
+mod typer;
+use typer::Typer;
 
 #[cfg(test)]
 mod tests;
