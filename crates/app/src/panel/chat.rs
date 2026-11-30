@@ -185,6 +185,7 @@ impl Panel {
         v.ui.status.clear();
         v.chat = chat;
         (v.ui.chatting, v.ui.settings, v.ui.chats) = (true, false, chats);
+        v.ui.opened += 1; // the composer takes the keys: "New" pressed kept them
         self.sync_chat(&mut v);
         drop(v);
         self.notify();

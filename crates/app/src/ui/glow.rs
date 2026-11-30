@@ -52,8 +52,11 @@ half4 main(float2 p) {
 thread_local! {
     /// The fill last made, by (background, accent): the same one keeps its
     /// identity, so Freya does not take it for a change each render.
-    static MADE: RefCell<Option<((u32, u32), Fill)>> = const { RefCell::new(None) };
+    static MADE: RefCell<Option<Made>> = const { RefCell::new(None) };
 }
+
+/// A fill and the (background, accent, strength) it was made for.
+type Made = ((u32, u32, u32), Fill);
 
 fn rgb(c: Color) -> [f32; 3] {
     [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0)
@@ -76,20 +79,30 @@ fn fill(bg: Color, accent: Color, k: f32) -> Option<Fill> {
     Some(shader.into())
 }
 
-/// The glow behind the chat and the divider, from `left` (points: the
-/// sidebar's width) to the window's right and bottom edges.
-pub fn glow(p: &Palette, left: f32) -> Rect {
-    let scale = *Platform::get().current_window().scale_factor.read() as f32;
+/// A box's glow (the fix and translation boxes): small, so stronger.
+pub const BOX: f32 = 3.0;
+
+/// The glow as a fill: the panel's, or a box's whole background (the
+/// shader fits whatever it fills).
+pub fn wash(p: &Palette, strength: f32) -> Fill {
     // light: the same mix of a dark accent on near-white shows less
-    let (bg, accent, k) = (p.bg, p.accent, if p.dark { 1.0 } else { 1.5 });
+    let k = strength * if p.dark { 1.0 } else { 1.5 };
+    let (bg, accent) = (p.bg, p.accent);
     let id = |c: Color| u32::from_be_bytes([c.a(), c.r(), c.g(), c.b()]);
-    let key = (id(bg), id(accent));
-    let background = MADE.with_borrow_mut(|made| {
+    let key = (id(bg), id(accent), k.to_bits());
+    MADE.with_borrow_mut(|made| {
         if made.as_ref().is_none_or(|(k, _)| *k != key) {
             *made = fill(bg, accent, k).map(|f| (key, f));
         }
         made.as_ref().map_or(Fill::Color(bg), |(_, f)| f.clone())
-    });
+    })
+}
+
+/// The glow behind the chat and the divider, from `left` (points: the
+/// sidebar's width) to the window's right and bottom edges.
+pub fn glow(p: &Palette, left: f32) -> Rect {
+    let scale = *Platform::get().current_window().scale_factor.read() as f32;
+    let background = wash(p, 1.0);
     rect()
         .position(Position::new_absolute().top(0.0).left(left))
         // each level down is a layer up (freya-core data.rs: parent + n + 1):

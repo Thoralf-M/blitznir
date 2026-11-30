@@ -9,7 +9,7 @@
 //! pastes the dictation, so it is offered only while nothing can have moved
 //! the cursor. macOS only: Wayland lets no window place itself.
 
-use super::{Panel, spawn};
+use super::{Panel, fix, spawn};
 use crate::ui::revert::{self, BoxKind};
 use blitznir_core::{
     lock,
@@ -19,73 +19,25 @@ use blitznir_core::{
     textproc,
 };
 use freya::winit::window::WindowId;
+use place::{SWITCH_ROW, frame};
+pub use place::{box_size, fix_box_size};
 use std::{
     sync::{Arc, atomic::Ordering},
     thread,
     time::{Duration, Instant},
 };
 
-/// Long enough to read two lines and decide; any key ends it sooner.
-const OFFER: Duration = Duration::from_secs(12);
+/// Long enough to read two lines and decide; any key ends it sooner
+/// (12 s felt long idle).
+const OFFER: Duration = Duration::from_secs(8);
 /// The Translate button on a mouse selection (panel/pick.rs): it asks for a
 /// glance, not reading, and a selection made to copy should not keep it long.
 const PICK_FOR: Duration = Duration::from_secs(5);
-/// Its box, in points: the button and a margin around it.
-const PICK: (f64, f64) = (86.0, 32.0);
 /// After ⌘⇧4 and the like, clicks are the screenshot's for this long.
 const SHOT: Duration = Duration::from_secs(20);
-/// The box, in points, and its gap to the text.
-const SMALL: (f64, f64) = (400.0, 132.0);
-/// Past about a sentence it widens to [`WIDE`] and grows a line at a time to
-/// [`TALL`], so two versions can be read and compared without scrolling.
-const SENTENCE: usize = 90;
-const WIDE: f64 = 680.0;
-const TALL: f64 = 420.0;
-/// The box's own rows (head, buttons, switch, padding) and its text's line,
-/// at 12 pt: about 6.6 pt a character on average.
-const CHROME: f64 = 100.0;
-/// The Replace/Suggest row, which only an automatic rewrite's box has.
-const SWITCH_ROW: f64 = 26.0;
-const LINE: f64 = 16.0;
-const CHAR_W: f64 = 6.6;
-
-/// A translation box with Write out: its three buttons and its hint, about
-/// 460 pt at 12 pt; in [`SMALL`] the hint was cut to "Type on or click aw…".
-const WRITES_W: f64 = 480.0;
-
-/// The box of `kind` for `text`: the small one for a sentence, else wide
-/// and as tall as its lines need, up to [`TALL`] (then it scrolls).
-pub fn box_size(kind: BoxKind, text: &str) -> (f64, f64) {
-    let (w, h) = match kind {
-        BoxKind::Pick => return PICK,
-        _ => size(text),
-    };
-    match kind {
-        BoxKind::Translation { writes: true } => (w.max(WRITES_W), h),
-        _ => (w, h),
-    }
-}
-
-fn size(text: &str) -> (f64, f64) {
-    if text.chars().count() <= SENTENCE && !text.contains('\n') {
-        return SMALL;
-    }
-    let per_line = ((WIDE - 24.0) / CHAR_W).floor().max(1.0) as usize;
-    let lines: usize = (text.lines())
-        .map(|l| l.chars().count().div_ceil(per_line).max(1))
-        .sum();
-    (WIDE, (CHROME + lines as f64 * LINE).clamp(SMALL.1, TALL))
-}
-const GAP: f64 = 6.0;
-/// Below the menu bar: a box above a first line would sit under it.
-const TOP: f64 = 30.0;
-/// Above the Dock at its default size: winit gives a screen's whole frame,
-/// not the part the Dock leaves.
-const BOTTOM: f64 = 80.0;
-
 /// The open offer.
 pub struct Offer {
-    id: u64,
+    pub(super) id: u64,
     /// What the app holds now, and what the box offers in its place.
     there: String,
     pub(super) other: String,
@@ -100,43 +52,17 @@ pub struct Offer {
     pub(super) pick: bool,
     /// Pressed: we became the active app.
     clicked: bool,
+    /// A fix's preview (fix.rs): Some(its id) if it can be confirmed.
+    pub(super) fix: Option<Option<u64>>,
 }
 
-/// Above the text where it fits, else below; without its bounds, above the
-/// mouse. Never past the screen's bottom, where its buttons could not be
-/// clicked: over the text's end, if a tall selection leaves no room. Kept
-/// on the screen of the text or mouse (`screens`, in points: one
-/// left of or above the main screen has negative coordinates).
-fn frame(
-    (w, h): (f64, f64),
-    text: Option<Rect>,
-    mouse: Option<(f64, f64)>,
-    screens: &[Rect],
-) -> Option<Rect> {
-    let at = text.map(|r| (r.x, r.y)).or(mouse)?;
-    let all = Rect {
-        w: f64::MAX,
-        h: f64::MAX,
-        ..Rect::default()
-    };
-    let s = (screens.iter().find(|s| s.contains(at)))
-        .or(screens.first())
-        .map_or(all, |s| *s);
-    let (top, bottom) = (s.y + TOP, s.y + s.h - BOTTOM);
-    let (w, h) = (w.min(s.w - 16.0), h.min(bottom - top)); // a small screen
-    let (x, y) = match (text, mouse) {
-        (Some(r), _) if r.y - h - GAP >= top => (r.x, r.y - h - GAP),
-        (Some(r), _) => (r.x, r.y + r.h + GAP),
-        (None, Some((mx, my))) => (mx - w / 2.0, (my - h - 2.0 * GAP).max(top)),
-        (None, None) => return None,
-    };
-    let right = (s.x + s.w - w - 8.0).max(s.x + 8.0);
-    Some(Rect {
-        x: x.clamp(s.x + 8.0, right),
-        y: y.clamp(top, (bottom - h).max(top)),
-        w,
-        h,
-    })
+/// How long a box of `kind` stays without an answer (its ring counts it down).
+pub fn box_time(kind: BoxKind, fix: bool) -> Duration {
+    match kind {
+        BoxKind::Pick => PICK_FOR,
+        _ if fix => fix::ANSWER,
+        _ => OFFER,
+    }
 }
 
 impl Panel {
@@ -187,6 +113,18 @@ impl Panel {
         other: &str,
         kind: BoxKind,
     ) -> bool {
+        self.offer_box(to, (there, other), kind, None)
+    }
+
+    /// [`Panel::offer`]; `fix`: a fix's preview (fix.rs), its id if it
+    /// can be confirmed, drawn by ui/fix.rs.
+    pub(super) fn offer_box(
+        self: &Arc<Self>,
+        to: Focus,
+        (there, other): (&str, &str),
+        kind: BoxKind,
+        fix: Option<(Option<u64>, crate::ui::fix::Preview)>,
+    ) -> bool {
         // where the effect aims: a field or a window is no place for a box
         // by the text, the mouse in it, which just selected the text, is
         let mouse = self.platform.mouse();
@@ -198,12 +136,20 @@ impl Panel {
             let all = ctx.active_event_loop.available_monitors();
             all.map(|m| crate::zap::screen(&m).1).collect::<Vec<_>>()
         });
-        let (w, h) = box_size(kind, other);
+        let fix_id = fix.as_ref().map(|(id, _)| *id);
+        let (fix_box, sized) = match &fix {
+            Some((_, p)) => (true, p.text()),
+            None => (false, other.to_string()),
+        };
+        let (w, h) = box_size(kind, &sized);
         let d = self.cfg().dictation;
         // the switch is the automatic rewrite's: a clicked one always replaces
         let auto = matches!(kind, BoxKind::Revert | BoxKind::Suggest) && d.rewrite_auto;
         let replaces = auto.then_some(d.rewrite_replaces);
-        let size = (w, if auto || pick { h } else { h - SWITCH_ROW });
+        let size = match fix_box {
+            true => place::fix_box_size(&sized),
+            false => (w, if auto || pick { h } else { h - SWITCH_ROW }),
+        };
         let Some(frame) = frame(size, text, mouse, &screens.unwrap_or_default()) else {
             return false;
         };
@@ -219,8 +165,22 @@ impl Panel {
             shot: None,
             pick,
             clicked: false,
+            fix: fix_id,
         };
-        if let Some(old) = lock(&self.revert).replace(offer) {
+        let old = {
+            let mut slot = lock(&self.revert);
+            // a fix's box stays over the dictation's own offers (its Rewrite)
+            if offer.fix.is_none() && slot.as_ref().is_some_and(|o| o.fix.is_some()) {
+                return false;
+            }
+            slot.replace(offer)
+        }; // let go before drop_fix locks
+        if let Some(old) = old {
+            match old.fix {
+                // its box gone unanswered; its own next box goes on with it
+                Some(Some(fix)) if fix_id != Some(Some(fix)) => self.drop_fix(Some(fix)),
+                _ => {}
+            }
             self.close_box(old.win);
         }
         self.platform.show_quietly(); // the paste hid our windows
@@ -231,15 +191,25 @@ impl Panel {
         };
         let me = self.clone();
         drop(self.proxy.post_callback(move |ctx| {
-            let win = ctx.launch_window(revert::config(me.clone(), shown, frame));
+            let win = ctx.launch_window(match fix {
+                Some((_, preview)) => crate::ui::fix::config(me.clone(), preview, frame),
+                None => revert::config(me.clone(), shown, frame),
+            });
             match lock(&me.revert).as_mut() {
                 Some(o) if o.id == id => o.win = Some(win),
                 _ => drop(ctx.windows_mut().remove(&win)), // ended before it showed
             }
         }));
+        self.time_box(id, kind, fix_box);
+        log::info!("revert offered at {:.0}, {:.0}", frame.x, frame.y);
+        true
+    }
+
+    /// The box `id` ends by itself after its time, unless it was clicked.
+    fn time_box(&self, id: u64, kind: BoxKind, fix: bool) {
         let me = self.me.clone();
         let timer = move || {
-            thread::sleep(if pick { PICK_FOR } else { OFFER });
+            thread::sleep(box_time(kind, fix));
             // a pressed button may still be held down: its release translates
             let held = |me: &Panel| {
                 (lock(&me.revert).as_ref()).is_some_and(|o| o.held || o.pick && o.clicked)
@@ -253,8 +223,6 @@ impl Panel {
         if let Err(e) = spawn("revert-offer", timer) {
             log::warn!("revert: {e}");
         }
-        log::info!("revert offered at {:.0}, {:.0}", frame.x, frame.y);
-        true
     }
 
     /// Every key and click the listener hears (none of ours): a key or a
@@ -309,6 +277,13 @@ impl Panel {
         if o.pick && o.clicked {
             self.unpick(o.to, now);
         }
+        if let Some(Some(fix)) = o.fix {
+            self.drop_fix(Some(fix)); // gone unanswered: cancelled
+        }
+        if o.fix == Some(None) && self.fix_listening.load(std::sync::atomic::Ordering::SeqCst) {
+            self.fix_dropped
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         self.close_box(o.win);
     }
 
@@ -337,7 +312,15 @@ impl Panel {
         Some((offer.there, offer.to))
     }
 
-    fn close_box(&self, win: Option<WindowId>) {
+    /// The open box if it is fix `id`'s preview, ended by its answer: what
+    /// the app holds, what replaces it, and where.
+    pub(super) fn take_fix(&self, id: Option<u64>) -> Option<(String, String, Focus)> {
+        let offer = lock(&self.revert).take_if(|o| o.fix == Some(id))?;
+        self.close_box(offer.win);
+        Some((offer.there, offer.other, offer.to))
+    }
+
+    pub(super) fn close_box(&self, win: Option<WindowId>) {
         if let Some(win) = win {
             drop(self.proxy.post_callback(move |ctx| {
                 ctx.windows_mut().remove(&win);
@@ -381,5 +364,6 @@ impl Panel {
     }
 }
 
+mod place;
 #[cfg(test)]
 mod tests;

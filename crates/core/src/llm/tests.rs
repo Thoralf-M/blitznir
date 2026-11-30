@@ -218,6 +218,19 @@ async fn no_second_retry_and_none_at_the_ceiling() {
 }
 
 #[tokio::test]
+async fn a_capped_stream_never_retries() {
+    let empty = || Reply::Sse(vec![thinking("reasoning", "thinking…"), done()]);
+    let m = mock(vec![empty(), empty()], "");
+    let r = Client::new()
+        .unwrap()
+        .stream_capped(&m.ep, body(100), &mut |_| {}, &CancellationToken::default())
+        .await;
+    assert!(r.unwrap_err().to_string().contains("reasoning"));
+    drop(m.server); // the second reply is never asked for
+    assert_eq!(m.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_cut_off_answer_is_retried_once_then_refused() {
     let cut = || Reply::Sse(vec![content("Half an ans"), finish("length"), done()]);
     let m = mock(vec![cut(), cut()], "");

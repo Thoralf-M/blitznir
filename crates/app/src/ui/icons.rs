@@ -114,15 +114,27 @@ pub fn icon_button_if(
     (small, enabled): (bool, bool),
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Tip {
+    icon_button_tinted(p, src, tip, (small, enabled), p.muted, on_press)
+}
+
+/// [`icon_button_if`] drawn in `tint` (a list's trash: its heading's colour).
+pub fn icon_button_tinted(
+    p: &Palette,
+    src: &'static [u8],
+    tip: impl Into<String>,
+    (small, enabled): (bool, bool),
+    tint: Color,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Tip {
     let (size, pad) = if small {
         (14.0, (2.0, 3.0))
     } else {
         (16.0, (4.0, 5.0))
     };
     let color = if enabled {
-        p.muted
+        tint
     } else {
-        Color::lerp(p.muted, p.bg, 0.55)
+        Color::lerp(tint, p.bg, 0.55)
     };
     let b = button_if(p, Look::Tool, enabled)
         .padding(pad)

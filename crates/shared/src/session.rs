@@ -85,6 +85,10 @@ pub struct Dictator {
     said_stop: Arc<Mutex<(String, bool)>>,
     /// The command the running session's final pass took off (`Opts::left`).
     said_left: Arc<Mutex<Option<String>>>,
+    said_aside: Arc<Mutex<Option<String>>>,
+    /// The next dictation is an edit's instruction (the edit phrase said
+    /// alone): none of it typed, all of it the instruction.
+    instruct: std::sync::atomic::AtomicBool,
     /// The wake phrase as the transcript that caught it wrote it.
     heard_head: Mutex<String>,
     /// The running session's live text (`Opts::text`).
@@ -109,6 +113,8 @@ impl Dictator {
             words: Arc::default(),
             said_stop: Arc::default(),
             said_left: Arc::default(),
+            said_aside: Arc::default(),
+            instruct: Default::default(),
             heard_head: Mutex::default(),
             live: Arc::default(),
             now: Mutex::new(Now {
@@ -136,6 +142,23 @@ impl Dictator {
     /// said: it is taken off the text (call before the press that stops it).
     pub fn stopped_by(&self, phrase: &str, command: bool) {
         *lock(&self.said_stop) = (phrase.to_string(), command);
+    }
+
+    /// What the last session said after a fix phrase, once (Some(""): the
+    /// phrase alone); its text stopped before the phrase.
+    /// The next dictation is an edit's instruction ([`Session::take_aside`]).
+    pub fn instruct_next(&self) {
+        self.instruct.store(true, Ordering::Release);
+    }
+
+    /// The edit phrase's dictation did not start (a box took the words):
+    /// the next one is an ordinary dictation again.
+    pub fn instruct_cancel(&self) {
+        self.instruct.store(false, Ordering::Release);
+    }
+
+    pub fn take_aside(&self) -> Option<String> {
+        lock(&self.said_aside).take()
     }
 
     /// The command the last session's final pass took off its end, once.
@@ -272,14 +295,24 @@ impl Dictator {
             // it heard the phrase's end, maybe as the transcript did
             let heard = std::mem::take(&mut *lock(&self.heard_head));
             opts.head = match heard.is_empty() {
-                true => w.wake,
+                true => w.wake.clone(),
                 false => format!("{}, {heard}", w.wake),
+            };
+            opts.fix = match w.enabled {
+                true => w.fix_in_dictation(),
+                false => String::new(),
             };
             opts.tail = w.stop;
         }
         opts.words = self.words.clone();
         opts.stop = self.said_stop.clone();
         opts.left = self.said_left.clone();
+        lock(&self.said_aside).take();
+        opts.aside = self.said_aside.clone();
+        opts.instruction = self.instruct.swap(false, Ordering::AcqRel);
+        if opts.instruction {
+            opts.head.clear(); // its "blitz edit" comes off as the edit phrase, not as "hey blitz"
+        }
         opts.text = self.live.clone();
         let text = match lock(&self.rec).as_mut() {
             Some(rec) => {
@@ -313,80 +346,4 @@ impl Dictator {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::audio::Stats;
-    use blitznir_core::{config::Paths, platform::fake::FakePlatform};
-    use std::time::Instant;
-
-    #[test]
-    fn a_stuck_audio_thread_never_keeps_the_hotkeys_dead() {
-        let dir = std::env::temp_dir().join(format!("blitznir-session-{}", std::process::id()));
-        let store = Arc::new(Store::new(Paths::new(&dir), 10).unwrap());
-        let (tx, notes) = mpsc::channel();
-        let d = Dictator::new(
-            Arc::new(FakePlatform::new()),
-            store,
-            Config::default(),
-            Source::Mic,
-            move |n| drop(tx.send(n)),
-        );
-        d.set(Phase::Finishing, None);
-        // a microphone thread that never returns until the test ends
-        let (release, stuck) = mpsc::channel::<()>();
-        let recorder = Recorder(thread::spawn(move || {
-            let _ = stuck.recv();
-            Stats::default()
-        }));
-        let t0 = Instant::now();
-        d.wrap_up(
-            ("live", true),
-            "Hallo.".into(),
-            recorder,
-            Duration::from_millis(100),
-        );
-        assert!(
-            t0.elapsed() < Duration::from_secs(5),
-            "never waits on the thread"
-        );
-        assert_eq!(d.phase(), Phase::Idle);
-        assert_eq!(dictation::step(d.phase(), true), Step::Start { live: true });
-        let got: Vec<Note> = notes.try_iter().collect();
-        let want = [
-            Note::Phase(Phase::Finishing),
-            Note::Phase(Phase::Idle),
-            Note::Dictated("Hallo.".into(), true),
-        ];
-        assert_eq!(got, want);
-        drop(release);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_silent_microphone_is_still_reported() {
-        let dir = std::env::temp_dir().join(format!("blitznir-silent-{}", std::process::id()));
-        let store = Arc::new(Store::new(Paths::new(&dir), 10).unwrap());
-        let (tx, notes) = mpsc::channel();
-        let d = Dictator::new(
-            Arc::new(FakePlatform::new()),
-            store,
-            Config::default(),
-            Source::Mic,
-            move |n| drop(tx.send(n)),
-        );
-        let zeros = Stats {
-            samples: 16_000,
-            ..Stats::default()
-        };
-        let recorder = Recorder(thread::spawn(move || zeros));
-        d.wrap_up(
-            ("batch", true),
-            String::new(),
-            recorder,
-            Duration::from_secs(2),
-        );
-        let got: Vec<Note> = notes.try_iter().collect();
-        assert_eq!(got.last(), Some(&Note::Flash("Microphone silent")));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

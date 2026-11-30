@@ -3,7 +3,7 @@
 //! History's heading folds dictations and replacements into one line.
 
 use super::{
-    icons::{self, icon, icon_button},
+    icons::{self, icon},
     style::{INNER_RADIUS, Look, Palette, button, font, head, pressable, use_palette, weight},
     tip::Tip,
 };
@@ -121,7 +121,9 @@ impl Component for Section {
             });
             let trash = (n > 0).then(|| {
                 let tip = format!("Delete all {n} {}", noun(kind, n));
-                icon_button(&p, icons::TRASH, tip, true, move |_| asking.set(true))
+                // as dark as the heading beside it, not brighter
+                let ask = move |_| asking.set(true);
+                icons::icon_button_tinted(&p, icons::TRASH, tip, (true, true), p.tertiary, ask)
             });
             let new = (kind == List::Chats).then(|| {
                 let text = rect()

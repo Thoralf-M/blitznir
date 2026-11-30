@@ -8,10 +8,11 @@ use crate::{
 };
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
-
+mod fix;
 mod flow;
 mod german;
 mod title;
+pub use fix::{FIX_PROMPT, fix_body, fix_result};
 pub use flow::{
     IMAGE_QUESTION, Kind, STILL_COPYING, cannot_run, retryable, translate_pastes, translates_typed,
     translation_turn,
@@ -324,10 +325,9 @@ pub fn chat_body(cfg: &Config, model: &str, selection: &str, turns: &[Turn<'_>])
     // Qwen-family published sampling (thinking 1.0/0.95, instruct 0.7/0.8), presence 1.5 as on
     // Sage's card. Sage, "Schreib eine Geschichte.", thinking on, 16k cap: 0.4/0.9 looped to the
     // cap 4/6; 1.0/0.95 + presence 1.5 0/18, median 2.2k tokens (without presence: 2/18, 3.8k).
-    let (temperature, top_p) = if cfg.llm.chat_reasoning {
-        (1.0, 0.95)
-    } else {
-        (0.7, 0.8)
+    let (temperature, top_p) = match cfg.llm.chat_reasoning {
+        true => (1.0, 0.95),
+        false => (0.7, 0.8),
     };
     json!({
         "model": model,

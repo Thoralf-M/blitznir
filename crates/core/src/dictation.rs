@@ -51,6 +51,15 @@ pub struct Opts {
     /// all but exactly, it comes off even when a pause ended it first (the
     /// live text had not caught up with it).
     pub tail: String,
+    /// `[wake]`'s fix phrases (fix, edit), for a dictation the wake phrase
+    /// started: from where one is said, nothing more is typed; "" for none.
+    pub fix: String,
+    /// What was said after a fix phrase, set by the final pass (Some("")
+    /// for the phrase alone): hands-free asks the fix with it.
+    pub aside: Arc<Mutex<Option<String>>>,
+    /// All of it is an edit's instruction (the edit phrase said alone
+    /// started it): nothing typed, the whole text goes to `aside`.
+    pub instruction: bool,
     /// `[wake]`'s commands: one left at the end comes off ([`crate::wake::strip_leftover`]).
     pub commands: Vec<String>,
     /// The command the final pass took off the end, set as it did: the
@@ -114,6 +123,9 @@ impl Opts {
             vocab: Vocab::new(&cfg.vocabulary).unwrap_or_default(),
             stop: Arc::default(),
             commands: cfg.wake.commands(),
+            fix: String::new(),
+            aside: Arc::default(),
+            instruction: false,
             left: Arc::default(),
             head: String::new(),
             tail: String::new(),
@@ -225,9 +237,16 @@ impl Session<'_> {
             *crate::lock(&self.opts.words) = Some(Instant::now());
         }
         let target = self.opts.vocab.apply(heard);
-        let typed = self
-            .typer
-            .offer(self.platform, &target, Instant::now(), self.opts);
+        // the fix phrase and its instruction go to the fix's box, not here
+        let typed = match self.before_fix(&target) {
+            // the words typed from the phrase on come off at once: live typing
+            // never shrinks the text otherwise, and "Blitz" before "edit"
+            // stayed on the screen
+            Some(kept) => self.typer.cut(self.platform, &kept),
+            None => self
+                .typer
+                .offer(self.platform, &target, Instant::now(), self.opts),
+        };
         match typed {
             Ok(true) => self.heard = heard.to_string(),
             Ok(false) => {}
@@ -313,6 +332,7 @@ impl Session<'_> {
             true => crate::wake::strip_tail(&text, tail),
             false => text,
         };
+        let text = self.aside(text);
         let text = match crate::wake::leftover_command(&text, &self.opts.commands) {
             Some((kept, command)) => {
                 log::info!("final pass: a command left at the end came off: {command:?}");
@@ -367,6 +387,7 @@ impl Session<'_> {
     }
 }
 
+mod aside;
 mod typer;
 use typer::Typer;
 

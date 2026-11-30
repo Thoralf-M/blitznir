@@ -4,6 +4,8 @@
 //! UTF-16 units), so NFC "ö" and NFD "o" + U+0308 differ. Golden cases:
 //! `fixtures/textproc.json`.
 
+pub mod diff;
+
 use regex::{Captures, Regex};
 use std::sync::LazyLock;
 use unicode_segmentation::UnicodeSegmentation;

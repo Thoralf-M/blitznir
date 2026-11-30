@@ -10,6 +10,8 @@ pub struct Wake {
     pub stop: String,
     pub send: String,
     pub scratch: String,
+    pub fix: String,
+    pub edit: String,
     pub quiet_s: f32,
     pub send_within_s: f32,
 }
@@ -26,6 +28,9 @@ impl Default for Wake {
             // "scratch that" alone reached the speech model as "scratch set
             // it", "Sketch that", "Scratch thread"; after "blitz" it stands out
             scratch: "blitz scratch, blitz delete".into(),
+            // the old fix phrase's setting: its phrases join the edit phrase's
+            fix: String::new(),
+            edit: "blitz edit, blitz fix".into(),
             quiet_s: 5.0,
             send_within_s: 120.0,
         }
@@ -33,10 +38,20 @@ impl Default for Wake {
 }
 
 impl Wake {
+    /// The edit phrases: said in a dictation, at its end or alone, then
+    /// an instruction; an old config's `fix` phrases join them. Empty: off.
+    pub fn fix_in_dictation(&self) -> String {
+        let all = [self.edit.trim(), self.fix.trim()];
+        all.into_iter()
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     /// Its command phrases, while it listens: the final pass takes one off a
     /// dictation's end that nothing else did.
     pub fn commands(&self) -> Vec<String> {
-        let all = [&self.stop, &self.send, &self.scratch];
+        let all = [&self.stop, &self.send, &self.scratch, &self.fix, &self.edit];
         match self.enabled {
             true => all
                 .into_iter()

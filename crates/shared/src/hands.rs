@@ -5,6 +5,8 @@
 //! both run it.
 
 mod commands;
+mod ear;
+mod fix;
 
 use crate::{
     audio::Source,
@@ -18,23 +20,17 @@ use blitznir_core::{
     wake::{Act, Kind, Listener},
 };
 use commands::After;
+pub use commands::Order;
+pub use fix::{Ask, Fix};
 use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
         mpsc::{self, Sender},
     },
     thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
-
-/// A word this recent means someone is still dictating: the live text
-/// grows every tick or two (350 ms each) while words come.
-const FRESH: Duration = Duration::from_secs(1);
-/// The live text ending in the stop phrase stops it once no word came for
-/// this long ("blitz stop the music" goes on).
-const SETTLED: Duration = Duration::from_millis(600);
 
 enum Msg {
     Heard(Heard),
@@ -48,6 +44,8 @@ enum Msg {
     /// No dictation runs (one that never started ends without a text).
     Idle,
     Config(Box<Config>),
+    /// Work for this thread from another: a fix's instruction heard, or done.
+    Run(Box<dyn FnOnce(&mut Driver) + Send>),
 }
 
 pub struct Hands {
@@ -64,6 +62,7 @@ impl Hands {
         dictator: Arc<Dictator>,
         source: Source,
         flash: impl Fn(&'static str) + Send + 'static,
+        order: impl Fn(Order) -> bool + Send + 'static,
     ) -> std::io::Result<Arc<Hands>> {
         let (tx, rx) = mpsc::channel();
         let mut d = Driver {
@@ -72,6 +71,7 @@ impl Hands {
             platform,
             dictator,
             flash: Box::new(flash),
+            order: Box::new(order),
             tx: tx.clone(),
             ear: None,
             on: None,
@@ -79,12 +79,12 @@ impl Hands {
             ours: false,
             woke: false,
             feed: None,
-            armed: Arc::default(),
             last: None,
             alone: None,
             heard: String::new(),
             cut: None,
             then: None,
+            fixing: fix::Fixing::default(),
         };
         // its first download must not hold up the caller (the app's start)
         let _ = tx.send(Msg::Config(Box::new(cfg.clone())));
@@ -124,6 +124,8 @@ struct Driver {
     dictator: Arc<Dictator>,
     /// A short message for the tray.
     flash: Box<dyn Fn(&'static str) + Send>,
+    /// What the app does on the edit phrase, and on a send.
+    order: Box<dyn Fn(Order) -> bool + Send>,
     tx: Sender<Msg>,
     ear: Option<Ear>,
     /// The `[wake]` and `[dictation] silence_rms` the ear listens with; None: off.
@@ -135,8 +137,6 @@ struct Driver {
     woke: bool,
     /// The frames from the wake phrase just heard, for the dictation it starts.
     feed: Option<mpsc::Receiver<Vec<f32>>>,
-    /// Shared with the ear: a send phrase could follow (utterances go out).
-    armed: Arc<AtomicBool>,
     /// The last hands-free dictation's app and text, for "scratch that"
     /// after it ended.
     last: Option<(blitznir_core::platform::Focus, String)>,
@@ -150,6 +150,8 @@ struct Driver {
     cut: Option<(String, After)>,
     /// What to do once it ended: the command said at its end.
     then: Option<After>,
+    /// `[wake] fix`: the app's side, what was typed, an instruction heard.
+    fixing: fix::Fixing,
 }
 
 impl Driver {
@@ -165,30 +167,8 @@ impl Driver {
                 self.listener.hit(kind, now)
             }
             Msg::Heard(Heard::Utterance(c, feed, whole)) => self.utterance(&c, feed, whole, now),
-            Msg::Heard(Heard::Block(loud)) => {
-                self.armed
-                    .store(self.listener.armed(now), Ordering::Release);
-                // while dictating, speech is words arriving: music is loud too
-                let dictating = matches!(self.dictator.phase(), Phase::Live | Phase::Batch);
-                let words = self.dictator.words_at();
-                let speech = match dictating {
-                    true => words.is_some_and(|t| t.elapsed() < FRESH),
-                    false => loud,
-                };
-                // the stop phrase as the transcript has it, once no word follows
-                let settled = words.is_some_and(|t| t.elapsed() >= SETTLED);
-                match dictating && self.woke && settled && self.said_at_end(now) {
-                    true => self.listener.hit(Kind::Stop, now),
-                    false => self.listener.block(speech, now),
-                }
-            }
-            Msg::Started => {
-                // nothing of the last one carries over
-                (self.cut, self.then, self.alone) = (None, None, None);
-                self.woke = std::mem::take(&mut self.ours);
-                self.listener.started(self.woke, now);
-                None
-            }
+            Msg::Heard(Heard::Block(loud)) => self.block(loud, now),
+            Msg::Started => self.started(now),
             Msg::Ended { typed, text } => {
                 self.ended(typed, text, now);
                 None
@@ -201,8 +181,13 @@ impl Driver {
                 self.configure(&cfg);
                 None
             }
+            Msg::Run(f) => {
+                f(self);
+                None
+            }
         };
         match act {
+            Some(Act::Start) if self.fix_more_from_wake() => {}
             Some(Act::Start) => {
                 // set first: the dictator's note of the start comes through this thread
                 self.ours = true;
@@ -246,7 +231,7 @@ impl Driver {
     fn utterance(
         &mut self,
         clip: &[f32],
-        feed: Option<mpsc::Receiver<Vec<f32>>>,
+        mut feed: Option<mpsc::Receiver<Vec<f32>>>,
         whole: bool,
         now: Instant,
     ) -> Option<Act> {
@@ -257,11 +242,36 @@ impl Driver {
             self.alone = self.woke.then_some(now);
             return None;
         }
+        // a long one, nothing armed: only its start is heard, and only an
+        // edit phrase there ("blitz edit, translate it…") takes it further
+        let edit_only = !armed && !whole && self.fixing.awaiting.is_none();
+        if edit_only {
+            let edits = w.fix_in_dictation();
+            let head = &clip[..clip.len().min(crate::wake::CLIP * 3 / 2)];
+            let opens = !edits.is_empty()
+                && (self.dictator.transcribe(head))
+                    .is_some_and(|h| blitznir_core::wake::fix_instruction(&h, &edits).is_some());
+            if !opens {
+                return None;
+            }
+            log::info!("wake: a long utterance opens with the edit phrase");
+        }
         let Some(text) = self.dictator.transcribe(clip) else {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };
         use blitznir_core::wake::{command_like, is_command, said};
+        if self.fix(&text, whole, &mut feed) {
+            if std::mem::take(&mut self.fixing.dictate) {
+                log::info!("wake: the edit phrase alone: its instruction dictated");
+                self.start_instruction();
+                return self.listener.hit(Kind::Wake, now);
+            }
+            return None;
+        }
+        if edit_only {
+            return None;
+        }
         // a command is all of it (`whole`): a longer one's clip is only its end
         let armed = armed && whole;
         // the take-back first, and any time: it removes the sentence before
@@ -271,9 +281,16 @@ impl Driver {
             self.scratch_back(self.listener.armed(now));
             return None;
         }
-        if armed && is_command(&text, &w.send) {
+        if let Some(act) = self.edit_phrase(&text, whole, &mut feed, now) {
+            return act;
+        }
+        if whole && is_command(&text, &w.send) {
             log::info!("wake: send phrase in {text:?}");
-            return self.listener.hit(Kind::Send, now);
+            return match armed {
+                // after a dictation of ours: into its app; else wherever the keys are
+                true => self.listener.hit(Kind::Send, now),
+                false => self.send_here(&text, &w.send),
+            };
         }
         // "Blitz end.": a command misheard (or a send with nothing to send),
         // no wake phrase: a dictation of "End" helps no one
@@ -295,11 +312,23 @@ impl Driver {
         None
     }
 
+    /// A dictation started (by the wake phrase or a hotkey).
+    fn started(&mut self, now: Instant) -> Option<Act> {
+        // nothing of the last one carries over
+        (self.cut, self.then, self.alone) = (None, None, None);
+        self.woke = std::mem::take(&mut self.ours);
+        self.listener.started(self.woke, now);
+        None
+    }
+
     /// A dictation ended: a wake-started one that typed `text` arms the
     /// send phrase (and "scratch that" after it).
     fn ended(&mut self, typed: bool, text: String, now: Instant) {
         let arm = std::mem::take(&mut self.woke) && typed;
         let to = self.platform.focused_app();
+        let asked = self.fixing.asked;
+        let text = self.typed(typed, text, to);
+        let fix_asked = self.fixing.asked != asked;
         self.last = arm.then_some((to, text));
         self.listener.ended(to, arm, now);
         // only the final pass caught it (the live text never had it): its
@@ -312,79 +341,25 @@ impl Driver {
             match left {
                 c if c == w.send => Some(After::Send),
                 c if c == w.scratch => Some(After::Scratch),
+                c if c == w.fix || c == w.edit => Some(After::Fix),
                 _ => None,
             }
         });
         match after {
             Some(After::Scratch) => self.scratch_back(true),
+            Some(After::Fix) => self.fix_next(),
+            // "…blitz edit, translate it, blitz send": the send phrase only
+            // ended the instruction (go now); Return would send the unedited text
+            Some(After::Send) if fix_asked => {
+                log::info!(
+                    "wake: send phrase after a fix's instruction: it ended it, nothing sent"
+                );
+            }
             Some(After::Send) => match self.listener.hit(Kind::Send, now) {
                 Some(Act::Send(to)) => self.send(to),
                 _ => log::info!("wake: send phrase at the end, but nothing typed to send"),
             },
             None => {}
-        }
-    }
-
-    /// The speech model's second opinion on a wake phrase the
-    /// spotter heard (false while a dictation runs: nothing would follow).
-    fn confirmed(&self, kind: Kind, clip: &[f32]) -> bool {
-        let (Some(text), Some((w, _))) = (self.dictator.transcribe(clip), &self.on) else {
-            return false;
-        };
-        use blitznir_core::wake::{command_like, is_command, said};
-        // the spotter took "Blitz delete" in a fan's noise for "hey blitz": a
-        // command is no wake phrase (its utterance does it, wake.rs)
-        let cmds = [w.scratch.as_str(), w.send.as_str()];
-        let command = (cmds.iter().any(|c| is_command(&text, c)) || command_like(&text, &cmds))
-            && !command_like(&text, &[&w.wake]);
-        let yes = !command && said(&text, w.phrase(kind));
-        if !yes {
-            log::info!("wake: the spotter heard {kind:?}, the speech model {text:?}");
-        }
-        yes
-    }
-
-    /// Listen as `cfg` says: the ear is made anew only when its settings changed.
-    fn configure(&mut self, cfg: &Config) {
-        let want = cfg
-            .wake
-            .enabled
-            .then(|| (cfg.wake.clone(), cfg.dictation.silence_rms));
-        if want == self.on {
-            return;
-        }
-        self.ear = None; // closes the old one's microphone
-        self.listener = Listener::new(&cfg.wake);
-        self.on = want.clone();
-        let Some((w, rms)) = want else {
-            return log::info!("wake: off");
-        };
-        // the ear's own channel: forwarded into this thread's
-        let (htx, hrx) = mpsc::channel::<Heard>();
-        let tx = self.tx.clone();
-        let forward = move || {
-            for h in hrx {
-                if tx.send(Msg::Heard(h)).is_err() {
-                    break;
-                }
-            }
-        };
-        if let Err(e) = thread::Builder::new()
-            .name("wake-forward".into())
-            .spawn(forward)
-        {
-            return log::error!("wake: {e}");
-        }
-        let armed = self.armed.clone();
-        match wake::ensure_model(&self.dir)
-            .and_then(|()| wake::listen(&self.dir, &self.source, &w, rms, htx, armed))
-        {
-            Ok(ear) => self.ear = Some(ear),
-            Err(e) => {
-                self.on = None; // the next save tries again
-                log::error!("wake: not listening: {e}");
-                (self.flash)("Hands-free is off: see blitznir.log");
-            }
         }
     }
 }

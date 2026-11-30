@@ -270,6 +270,7 @@ impl Panel {
             }
             let cfg = me.cfg();
             me.with_ui(|ui| ui.set_buttons(&cfg));
+            me.tray.refresh(); // its menu shows switches too
         };
         if let Err(e) = spawn("config-key", set) {
             log::error!("[{section}] {key}: {e}");

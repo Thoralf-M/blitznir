@@ -107,6 +107,12 @@ impl Panel {
         }
     }
 
+    /// Esc with nothing running, or the window's close button: hide, never quit.
+    pub fn close(&self) {
+        self.cancel();
+        self.hide();
+    }
+
     /// Hide the panel (Linux: destroy it); on the event loop, later.
     pub(super) fn hide(&self) {
         self.set_shown(false);

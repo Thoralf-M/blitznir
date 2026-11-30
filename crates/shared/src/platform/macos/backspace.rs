@@ -7,7 +7,7 @@
 //! fast in one burst; the cost is a second ⌘Z to get the dictation back
 //! (the revert box does it in one).
 
-use super::{KEY_DELETE, front, post_marked, wait_released};
+use super::{KEY_DELETE, focus::ours_active, front, post_marked, wait_released};
 use blitznir_core::platform::Focus;
 use objc2_core_graphics::{CGEvent, CGEventFlags};
 use std::{thread, time::Duration};
@@ -32,7 +32,7 @@ fn released() {
 /// 500-character dictation over a second).
 pub fn backspace(f: &Focus, n: usize) -> bool {
     released();
-    if !front(f) {
+    if !(f.0.is_none() && ours_active() || front(f)) {
         return false;
     }
     for _ in 0..n {
@@ -44,4 +44,20 @@ pub fn backspace(f: &Focus, n: usize) -> bool {
     }
     thread::sleep(SETTLE);
     true
+}
+
+/// ≤ 16 UTF-16 units per event (the API's limit), never ending on a high surrogate.
+pub(super) fn utf16_chunks(s: &str) -> Vec<Vec<u16>> {
+    let u: Vec<u16> = s.encode_utf16().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < u.len() {
+        let mut end = (i + 16).min(u.len());
+        if end < u.len() && (0xD800..=0xDBFF).contains(&u[end - 1]) {
+            end -= 1;
+        }
+        out.push(u[i..end].to_vec());
+        i = end;
+    }
+    out
 }

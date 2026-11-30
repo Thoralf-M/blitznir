@@ -158,6 +158,10 @@ pub trait Platform: Send + Sync {
     /// sends what was dictated there. False = `f` never came back. Linux:
     /// where the focus is, as `undo`.
     fn send(&self, f: &Focus) -> Result<bool>;
+    /// Re-activate `f` as `paste_into` does and select all of its text
+    /// (⌘A; Linux: Ctrl+A where the focus is): `[wake] edit`'s rewrite of
+    /// it. False = `f` never came back.
+    fn select_all(&self, f: &Focus) -> Result<bool>;
     /// The touchpad's pinches in our windows, each as a change of scale
     /// (0.1 = 10 % larger), to `on`, on the UI thread, until the returned
     /// guard drops. macOS only: Linux's winit reports no pinch.

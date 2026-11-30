@@ -40,6 +40,7 @@ pub struct FakePlatform {
     pub refocused: Mutex<Vec<Focus>>,
     /// Every app `send` pressed Return in, in order.
     pub sent_in: Mutex<Vec<Focus>>,
+    pub selected_all_in: Mutex<Vec<Focus>>,
     /// Our own window is in front (the effect's overlay took the key
     /// focus): `focused_app` names no app, as macOS's leaves ours out.
     pub ours_in_front: AtomicBool,
@@ -182,6 +183,11 @@ impl Platform for FakePlatform {
 
     fn send(&self, f: &Focus) -> Result<bool> {
         lock(&self.sent_in).push(*f);
+        Ok(true)
+    }
+
+    fn select_all(&self, f: &Focus) -> Result<bool> {
+        lock(&self.selected_all_in).push(*f);
         Ok(true)
     }
 

@@ -45,6 +45,15 @@ fn keys(
             {
                 Some(false)
             }
+            // Ctrl+V pastes too (macOS fields only take ⌘V): sent as ⌘V
+            Key::Character(c)
+                if cfg!(target_os = "macos")
+                    && e.modifiers == Modifiers::CONTROL
+                    && c.eq_ignore_ascii_case("v") =>
+            {
+                panel.resend_key(Key::Character("v".into()), e.code, Modifiers::META);
+                Some(false)
+            }
             Key::Character(c) if command(e.modifiers) && c == "v" => {
                 panel.paste_image(true); // an image rides along; text pastes as ever
                 Some(true)
@@ -379,19 +388,4 @@ impl Component for Composer {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_translate_tip_says_what_a_press_will_translate() {
-        let mut ui = Ui {
-            selection: Some("Guten Morgen".into()),
-            ..Ui::default()
-        };
-        assert!(translate_tip(&ui).starts_with("Translate the selection"));
-        ui.selection = Some(String::new());
-        assert!(translate_tip(&ui).starts_with("Select text"), "nothing yet");
-        ui.composer.set("Ein Nest");
-        assert!(translate_tip(&ui).starts_with("Translate what you typed"));
-    }
-}
+mod tests;

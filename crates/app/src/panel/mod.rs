@@ -7,6 +7,8 @@ mod attach;
 mod beam_sound;
 mod chat;
 mod dictation;
+mod edit;
+mod fix;
 pub mod form;
 mod history;
 mod job;
@@ -22,7 +24,7 @@ mod translation_box;
 pub mod updates;
 pub mod view;
 pub use history::{List, list_name, noun};
-pub use revert::box_size;
+pub use revert::{box_size, box_time, fix_box_size};
 mod window;
 
 use crate::{tray::Tray, zap::Zap};
@@ -100,6 +102,17 @@ pub struct Panel {
     revert: Mutex<Option<revert::Offer>>,
     /// The mouse selections' Translate button (pick.rs).
     pick: Mutex<pick::Seen>,
+    /// `[wake] fix`'s edit, asked or shown (fix.rs).
+    fixing: Mutex<Option<fix::Fixing>>,
+    /// What was said after the fix phrase so far, for its box's field.
+    fix_said: Mutex<String>,
+    /// When hands-free's send phrase last pressed Return: a dictation it
+    /// sent offers no rewrite (nothing left to rewrite).
+    sent: Mutex<Option<std::time::Instant>>,
+    /// A box listens for a fix's instruction; and it was closed meanwhile
+    /// (Esc, its x): the instruction still coming asks nothing.
+    fix_listening: std::sync::atomic::AtomicBool,
+    fix_dropped: std::sync::atomic::AtomicBool,
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> std::result::Result<(), String> {
@@ -171,6 +184,11 @@ impl Panel {
             stale: AtomicBool::new(false),
             revert: Mutex::new(None),
             pick: Mutex::default(),
+            fixing: Mutex::new(None),
+            fix_said: Mutex::default(),
+            sent: Mutex::default(),
+            fix_listening: Default::default(),
+            fix_dropped: Default::default(),
         }
     }
 
@@ -375,11 +393,5 @@ impl Panel {
         } else if !self.leave_recent() {
             self.close();
         }
-    }
-
-    /// Esc with nothing running, or the window's close button: hide, never quit.
-    pub fn close(&self) {
-        self.cancel();
-        self.hide();
     }
 }

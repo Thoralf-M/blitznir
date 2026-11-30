@@ -1,4 +1,4 @@
-use super::*;
+use super::{place::*, *};
 
 #[test]
 fn the_box_sits_above_the_text_unless_the_menu_bar_is_there() {

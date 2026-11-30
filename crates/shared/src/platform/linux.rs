@@ -339,6 +339,11 @@ impl Platform for Linux {
         self.shortcut(Keyboard::undo)
     }
 
+    /// As `undo`: Ctrl+A where the focus is.
+    fn select_all(&self, _f: &Focus) -> Result<bool> {
+        self.shortcut(Keyboard::select_all)
+    }
+
     fn watch_pinch(&self, _on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
         Box::new(()) // winit reports no pinch on Linux
     }

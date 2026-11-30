@@ -114,7 +114,7 @@ pub fn tokens(phrase: &str) -> Option<Vec<String>> {
 }
 
 /// A setting's phrases: comma-separated alternatives ("blitz send, blitz sent").
-pub(crate) fn alternatives(setting: &str) -> impl Iterator<Item = &str> {
+pub fn alternatives(setting: &str) -> impl Iterator<Item = &str> {
     setting.split(',').map(str::trim).filter(|p| !p.is_empty())
 }
 
@@ -152,10 +152,11 @@ impl Wake {
     }
 }
 
+pub use fix::{CANCEL, CONFIRM, find_fix, fix_instruction, ours_in, shows, split_fix};
 pub use leftover::{leftover_command, spelt, strip_leftover};
 pub use text::{
-    command_like, command_tail, drop_last_sentence, is_command, said, said_last, said_prefix,
-    strip_from, strip_head, strip_tail,
+    command_like, command_tail, drop_last_sentence, heard_whole, is_command, said, said_last,
+    said_prefix, strip_from, strip_head, strip_tail,
 };
 
 /// What the listener asks the app to do.
@@ -301,6 +302,7 @@ impl Listener {
     }
 }
 
+mod fix;
 mod leftover;
 mod sound;
 #[cfg(test)]

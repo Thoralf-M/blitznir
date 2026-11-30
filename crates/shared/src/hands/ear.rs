@@ -1,0 +1,115 @@
+//! The ear hands-free listens with: made anew when `[wake]` changed; its
+//! blocks of sound, and the speech model's check of what its spotter heard.
+
+use super::{Driver, Msg};
+use crate::wake::{self, Heard};
+use blitznir_core::{
+    config::Config,
+    dictation::Phase,
+    wake::{Act, Kind, Listener},
+};
+use std::{
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+
+/// A word this recent means someone is still dictating: the live text
+/// grows every tick or two (350 ms each) while words come.
+const FRESH: Duration = Duration::from_secs(1);
+/// The live text ending in the stop phrase stops it once no word came for
+/// this long ("blitz stop the music" goes on).
+const SETTLED: Duration = Duration::from_millis(600);
+
+impl Driver {
+    /// Listen as `cfg` says: the ear is made anew only when its settings changed.
+    pub(super) fn configure(&mut self, cfg: &Config) {
+        let want = cfg
+            .wake
+            .enabled
+            .then(|| (cfg.wake.clone(), cfg.dictation.silence_rms));
+        if want == self.on {
+            return;
+        }
+        self.ear = None; // closes the old one's microphone
+        self.listener = Listener::new(&cfg.wake);
+        self.on = want.clone();
+        let Some((w, rms)) = want else {
+            return log::info!("wake: off");
+        };
+        // the ear's own channel: forwarded into this thread's
+        let (htx, hrx) = mpsc::channel::<Heard>();
+        let tx = self.tx.clone();
+        let forward = move || {
+            for h in hrx {
+                if tx.send(Msg::Heard(h)).is_err() {
+                    break;
+                }
+            }
+        };
+        if let Err(e) = thread::Builder::new()
+            .name("wake-forward".into())
+            .spawn(forward)
+        {
+            return log::error!("wake: {e}");
+        }
+        match wake::ensure_model(&self.dir)
+            .and_then(|()| wake::listen(&self.dir, &self.source, &w, rms, htx))
+        {
+            Ok(ear) => self.ear = Some(ear),
+            Err(e) => {
+                self.on = None; // the next save tries again
+                log::error!("wake: not listening: {e}");
+                (self.flash)("Hands-free is off: see blitznir.log");
+            }
+        }
+    }
+
+    /// A 50 ms block of the microphone, loud or not.
+    pub(super) fn block(&mut self, loud: bool, now: Instant) -> Option<Act> {
+        if loud {
+            self.fixing.last_loud = Some(now);
+        }
+        // while dictating, speech is words arriving: music is loud too
+        let dictating = matches!(self.dictator.phase(), Phase::Live | Phase::Batch);
+        let words = self.dictator.words_at();
+        let speech = match dictating {
+            true => words.is_some_and(|t| t.elapsed() < FRESH),
+            false => loud,
+        };
+        // the stop phrase as the transcript has it, once no word follows
+        let settled = words.is_some_and(|t| t.elapsed() >= SETTLED);
+        if dictating && self.woke {
+            self.fix_live();
+        }
+        match dictating && self.woke && settled && self.said_at_end(now) {
+            true => self.listener.hit(Kind::Stop, now),
+            false => self.listener.block(speech, now),
+        }
+    }
+
+    /// The speech model's second opinion on a wake phrase the
+    /// spotter heard (false while a dictation runs: nothing would follow).
+    pub(super) fn confirmed(&self, kind: Kind, clip: &[f32]) -> bool {
+        let (Some(text), Some((w, _))) = (self.dictator.transcribe(clip), &self.on) else {
+            return false;
+        };
+        if blitznir_core::wake::fix_instruction(&text, &w.fix_in_dictation()).is_some() {
+            return false; // the fix phrase's utterance does it (fix.rs)
+        }
+        use blitznir_core::wake::{command_like, is_command, said};
+        // the spotter took "Blitz delete" in a fan's noise for "hey blitz": a
+        // command is no wake phrase (its utterance does it, wake.rs)
+        let cmds = [w.scratch.as_str(), w.send.as_str()];
+        let said_one = cmds
+            .iter()
+            .chain([&w.edit.as_str()])
+            .any(|c| is_command(&text, c));
+        let command = (said_one || command_like(&text, &cmds)) && !command_like(&text, &[&w.wake]);
+        let yes = !command && said(&text, w.phrase(kind));
+        if !yes {
+            log::info!("wake: the spotter heard {kind:?}, the speech model {text:?}");
+        }
+        yes
+    }
+}

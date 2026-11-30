@@ -9,7 +9,7 @@ use crate::{
 };
 use blitznir::{
     audio::Source,
-    hands::Hands,
+    hands::{Fix, Hands},
     logging, platform,
     session::{Dictator, Note},
     stt,
@@ -118,17 +118,9 @@ pub fn run() -> Result<()> {
     let caret = Caret::new(platform.clone(), proxy.clone(), cfg.panel.dictation_effect);
     let (own, ears) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
     let dictator = dictator(&platform, &store, &cfg, &tray, &caret, (&own, &ears));
-    let t = tray.clone();
-    let flash = move |msg| t.flash(msg);
-    let hands = Hands::start(
-        &paths,
-        &cfg,
-        platform.clone(),
-        dictator.clone(),
-        Source::Mic,
-        flash,
-    )?;
+    let hands = hands(&paths, &cfg, &platform, &dictator, (&tray, &own))?;
     let _ = ears.set(hands.clone());
+    fix_to_panel(&hands, &own, &caret);
     if broken_config {
         tray.flash("config.toml is broken: see blitznir.log");
     }
@@ -170,6 +162,37 @@ pub fn run() -> Result<()> {
     launch(fonts(config));
     log::info!("quit");
     Ok(())
+}
+
+/// Hands-free: its messages in the tray, its orders (the edit phrase, a
+/// send) to the panel (`own`, set once the panel exists).
+fn hands(
+    paths: &Paths,
+    cfg: &Config,
+    platform: &Arc<dyn Platform>,
+    dictator: &Arc<Dictator>,
+    (tray, own): (&Arc<Tray>, &Later<Weak<Panel>>),
+) -> Result<Arc<Hands>> {
+    let t = tray.clone();
+    let flash = move |msg| t.flash(msg);
+    let to = own.clone();
+    let order = move |o| (to.get().and_then(Weak::upgrade)).is_some_and(|p| p.order(o));
+    let (p, d) = (platform.clone(), dictator.clone());
+    Ok(Hands::start(paths, cfg, p, d, Source::Mic, flash, order)?)
+}
+
+/// `[wake] fix`: hands-free's fix to the panel (`own`, set once it exists),
+/// which previews it and takes its answer.
+/// From the fix phrase on, the words go to the fix's box: the field's wave
+/// ends then, not with the dictation.
+fn fix_to_panel(hands: &Hands, own: &Later<Weak<Panel>>, caret: &Arc<Caret>) {
+    let (own, caret) = (own.clone(), caret.clone());
+    hands.on_fix(move |f| {
+        if matches!(f, Fix::Listening) {
+            caret.phase(Phase::Idle);
+        }
+        (own.get().and_then(Weak::upgrade)).is_some_and(|p| p.fix(f))
+    });
 }
 
 /// Made after the dictator, which tells it of each dictation.
@@ -345,38 +368,4 @@ fn history_cap(cfg: &Config, broken_config: bool) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_broken_config_trims_no_history() {
-        let dir = std::env::temp_dir().join(format!("blitznir-keep-{}", std::process::id()));
-        let paths = Paths::new(&dir);
-        let fine = Store::new(paths.clone(), 100).unwrap(); // config.toml's
-        for i in 0..41 {
-            fine.add_history(&format!("said {i}"), "live").unwrap();
-        }
-        drop(fine);
-        let broken = Store::new(paths, history_cap(&Config::default(), true)).unwrap();
-        broken.add_history("said once more", "live").unwrap();
-        assert_eq!(
-            broken.history().len(),
-            42,
-            "all kept while config.toml is broken"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_second_start_leaves_the_running_ones_log_alone() {
-        let dir = std::env::temp_dir().join(format!("blitznir-second-{}", std::process::id()));
-        let paths = Paths::new(&dir);
-        let running = single_instance(&paths).unwrap().expect("the first start");
-        let big = 6 << 20; // past the size a start empties the log at
-        std::fs::write(paths.log(), vec![b'x'; big]).unwrap();
-        assert!(start(&paths).unwrap().is_none(), "a second start");
-        assert_eq!(std::fs::metadata(paths.log()).unwrap().len(), big as u64);
-        drop(running);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

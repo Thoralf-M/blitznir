@@ -14,6 +14,8 @@ pub(super) fn sound(word: &str) -> String {
     let latin = latin.replace("th", "s");
     // a German "St" is said "scht": "Stopp" reached the speech model as "штоп"
     let latin = latin.replace("sht", "st");
+    // an x is said ks: "фикс" for "fix"
+    let latin = latin.replace('x', "ks");
     for c in latin.chars() {
         let c = match c {
             'b' => 'p',
@@ -34,7 +36,7 @@ pub(super) fn sound(word: &str) -> String {
 
 /// A Cyrillic letter in Latin ones, else the letter: the speech model wrote
 /// a German speaker's "hey blitz" as "Хей, плют".
-fn latin(c: char) -> String {
+pub(super) fn latin(c: char) -> String {
     const FROM: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
     const TO: [&str; 33] = [
         "a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r",
@@ -88,4 +90,12 @@ pub(super) fn distance(a: &str, b: &str) -> usize {
         }
     }
     row[b.len()]
+}
+
+/// A command's first word as said: within a letter, or its sound (the speech
+/// model wrote "blitz" as "Блиц" and "Плитс" for a speaker it took for Russian).
+pub(super) fn opens(said: &str, head: &str) -> bool {
+    let (said, head) = (letters(said), letters(head));
+    let slack = (head.chars().count() / 4).max(1);
+    distance(&said, &head) <= slack || sound(&said) == sound(&head)
 }

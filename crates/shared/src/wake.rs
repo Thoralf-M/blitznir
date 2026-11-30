@@ -150,7 +150,7 @@ const FRAME: usize = SAMPLE_RATE / 20;
 /// Speech is loud from half `[dictation] silence_rms` up: Phonon through a MacBook's speaker, across
 /// a desk, put 25 % of its 50 ms frames over 0.01 and 40 % over 0.005, a
 /// quiet room none over 0.0022.
-const LOUD: f32 = 0.5;
+pub(crate) const LOUD: f32 = 0.5;
 
 /// Silero's detector: speech from probability 0.5, an utterance ended by
 /// 0.5 s without it (as a pause between phrases), 0.25 s of speech at least
@@ -182,12 +182,14 @@ const SHORT: usize = CLIP / FRAME;
 /// (0.6 s): from 0.3 s before, a clean "blitz delete" came out "Let's
 /// delete."; from 0.6 s, right in 6 of 6 recordings.
 const LEAD: usize = 12;
-/// The audio kept: a short utterance, its lead and the pause that ended it.
-const KEPT: usize = CLIP + LEAD * FRAME + SAMPLE_RATE;
+/// The audio kept: the longest utterance, its lead and the pause that
+/// ended it (a long one may start with the edit phrase, its instruction
+/// after it).
+const KEPT: usize = TALK_MAX * FRAME + LEAD * FRAME + SAMPLE_RATE;
 /// Speech this long without a pause (TV, a call) starts the detector over.
 const TALK_MAX: usize = 20 * SAMPLE_RATE / FRAME;
 
-fn rms(frame: &[f32]) -> f32 {
+pub(crate) fn rms(frame: &[f32]) -> f32 {
     (frame.iter().map(|x| x * x).sum::<f32>() / frame.len().max(1) as f32).sqrt()
 }
 
@@ -200,7 +202,6 @@ fn hear(
     rx: Receiver<Vec<f32>>,
     silence_rms: f32,
     heard: &Sender<Heard>,
-    armed: &AtomicBool,
 ) {
     let stream = kws.create_stream();
     let rate = SAMPLE_RATE as i32;
@@ -234,9 +235,8 @@ fn hear(
                 vad.pop();
                 let speech = usize::try_from(seg.n()).unwrap_or(0);
                 let short = speech <= SHORT * FRAME;
-                if !short && !armed.load(Ordering::Acquire) {
-                    continue;
-                }
+                // a long one goes out too: hands checks its start for the
+                // edit phrase, and drops it unless armed
                 // from a little before its speech to now: the pause that ended it too
                 let start = usize::try_from(seg.start()).unwrap_or(0);
                 let n = (fed.saturating_sub(start) + LEAD * FRAME).min(recent.len());
@@ -306,14 +306,12 @@ fn spotter(dir: &Path, w: &Wake) -> Result<KeywordSpotter> {
 
 /// Listen for `w`'s phrases with the model in `dir`; what is heard goes
 /// to `heard`. Fails when the model or the microphone does not open.
-/// `armed`: a send phrase could follow, so utterances go out too.
 pub fn listen(
     dir: &Path,
     source: &Source,
     w: &Wake,
     silence_rms: f32,
     heard: Sender<Heard>,
-    armed: Arc<AtomicBool>,
 ) -> Result<Ear> {
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready) = mpsc::sync_channel::<Result<()>>(1);
@@ -335,7 +333,7 @@ pub fn listen(
             Err(e) => return drop(ready_tx.send(Err(e))),
         };
         let _ = ready_tx.send(Ok(()));
-        hear((&kws, &vad), rx, silence_rms, &heard, &armed);
+        hear((&kws, &vad), rx, silence_rms, &heard);
         flag.store(true, Ordering::Release);
         drop(recorder.finish(Duration::from_secs(2)));
     };

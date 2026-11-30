@@ -18,7 +18,7 @@ use freya::{
     engine::prelude::{RectHeightStyle, RectWidthStyle},
     prelude::*,
 };
-use std::time::Duration;
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 /// A match: its start and end in the chat's pieces.
 pub type Match = (Point, Point);
@@ -322,4 +322,20 @@ pub fn over(open: bool, transcript: ScrollView) -> Rect {
         .content(Content::flex())
         .maybe_child(open.then_some(FindBar))
         .child(transcript)
+}
+
+/// Another chat, opened without a press (the tray, a hotkey): the
+/// selection's offsets would pick out its text. What it shows as it is
+/// made counts as seen: back from Settings is no other chat.
+pub fn use_switch(ui: &Ui, state: State<Ui>, switched: Selection, find: ChatFind) {
+    let now = ui.chatting.then(|| ui.chat_id.clone());
+    let shown = use_hook(|| Rc::new(RefCell::new(now)));
+    use_side_effect(move || {
+        let u = state.read();
+        let now = u.chatting.then(|| u.chat_id.clone());
+        if shown.replace(now.clone()) != now {
+            switched.clear();
+            find.leave(); // its matches were the other chat's
+        }
+    });
 }

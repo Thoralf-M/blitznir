@@ -96,6 +96,23 @@ fn the_wake_phrase_comes_off_as_the_transcript_heard_it() {
     );
 }
 
+/// The edit phrase starts a dictation as the wake phrase does: all its
+/// words come off, not just the "blitz" the wake phrase's matches.
+#[test]
+fn the_edit_phrase_comes_off_its_dictation() {
+    use super::{heard_whole, strip_head};
+    let edit = "blitz edit";
+    for said in ["Blitz edit.", "Blitz, edit.", "blitz edit"] {
+        assert!(is_command(said, edit), "{said}");
+        let head = heard_whole(said);
+        let both = format!("hey blitz, {head}"); // as session.rs makes it
+        assert_eq!(
+            strip_head(&format!("{said} Open the browser."), &both),
+            "Open the browser."
+        );
+    }
+}
+
 #[test]
 fn a_command_the_final_pass_wrote_otherwise_still_comes_off() {
     use super::strip_from;

@@ -211,6 +211,11 @@ impl Keyboard {
         self.chord(&mods, key)
     }
 
+    /// Ctrl+A: `[wake] edit`.
+    pub fn select_all(&mut self) -> std::io::Result<()> {
+        self.chord(&[KeyCode::KEY_LEFTCTRL], KeyCode::KEY_A)
+    }
+
     /// Return: `[wake] send`.
     pub fn enter(&mut self) -> std::io::Result<()> {
         self.chord(&[], KeyCode::KEY_ENTER)

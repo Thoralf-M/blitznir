@@ -25,8 +25,9 @@ One native Rust app with a menu-bar icon; its windows are drawn by [Freya](https
 ## Features
 
 - **Live dictation** types while you speak; **batch dictation** types it all when you stop.
-  **Hands-free** (opt-in, mic open): "hey blitz" starts one, "blitz stop" or a pause ends it;
-  said alone, "blitz send" presses Return, "blitz delete" takes back the sentence before the cursor.
+  **Hands-free** (opt-in, mic open): "hey blitz" starts one, "blitz stop" or a pause ends it; said
+  alone, "blitz send" presses Return, "blitz delete" takes back a sentence, "blitz edit" rewrites all.
+  "blitz fix" and what to change ("delete the last 10 words"), alone or at a dictation's end, shows the edit; "confirm" applies it.
 - **Rewrite every dictation** (optional prompt): the rewrite replaces what you said, and a box by
   the text offers your words back (**Revert**); in **Suggest** mode your words stay and it offers
   the rewrite; not automatic, it offers **Rewrite** at once. Two ⌘Z undo either.
@@ -61,8 +62,7 @@ running answer or effect, else hides the panel.
 
 ## Install on macOS
 
-macOS 13 or later (built and used on Apple Silicon), the Xcode command line tools and Rust 1.90
-or later ([rustup](https://rustup.rs)).
+macOS 13 or later (built and used on Apple Silicon), the Xcode command line tools and Rust 1.90 or later ([rustup](https://rustup.rs)).
 
 ```sh
 scripts/install-macos.sh            # build, sign, install /Applications/Blitznir.app
@@ -92,8 +92,8 @@ AppIndicator extension, or the tray icon shows nowhere. Typing uses the desktop'
 
 Linux limits: F13–F24 also reach the desktop (keys are never swallowed), so prefer double-taps;
 Translate always pastes back; the effects land mid-screen and there is no dictation wave (Wayland
-says nothing about the caret, so "blitz delete" takes back only what it typed); the Revert box and
-Translate button are macOS only. Apps that share no selection (COSMIC's own) are asked to copy with
+says nothing about the caret, so "blitz delete" takes back only what it typed); the Revert and fix
+boxes and Translate button are macOS only. Apps that share no selection (COSMIC's own) are asked to copy with
 `[linux] copy_keys` (Ctrl+Insert) unless one was just made; a terminal with nothing selected then
 shows "5~" (`copy_keys = ""` turns it off). Used on Ubuntu 26.04, GNOME 50 (arm64) and Pop!_OS
 24.04, COSMIC (x86_64); CI builds and tests on x86_64 Ubuntu; KDE and X11 are untested.

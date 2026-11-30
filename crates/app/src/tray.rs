@@ -102,6 +102,8 @@ struct MenuData {
     at_login: bool,
     /// There is a paste-back to take back.
     undo: bool,
+    /// `[wake] enabled`.
+    hands: bool,
 }
 
 pub struct Tray {
@@ -269,6 +271,7 @@ impl Tray {
             missing: self.platform.missing_permissions(),
             at_login: autostart::enabled(),
             undo: self.panel().is_some_and(|p| p.can_undo()),
+            hands: self.panel().is_some_and(|p| p.hands_free()),
         }
     }
 
@@ -288,6 +291,11 @@ impl Tray {
             "undo" => {
                 if let Some(p) = self.panel() {
                     p.undo();
+                }
+            }
+            "hands" => {
+                if let Some(p) = self.panel() {
+                    p.set_hands_free(!p.hands_free());
                 }
             }
             "login" => {
@@ -339,6 +347,8 @@ fn fill(menu: &Menu, d: &MenuData) -> menu::Result<()> {
     menu.append(&undo)?;
     let login = CheckMenuItem::with_id("login", "Start at login", true, d.at_login, None);
     menu.append(&login)?;
+    let hands = CheckMenuItem::with_id("hands", "Hands-free", true, d.hands, None);
+    menu.append(&hands)?;
     // the panel's Settings tab, where Save validates: never the file behind its back
     menu.append(&item("settings".into(), "Settings…"))?;
     menu.append(&PredefinedMenuItem::separator())?;

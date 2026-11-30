@@ -297,11 +297,39 @@ pub fn selection_bounds(pid: i32) -> Option<Bounds> {
 
 /// The app in front, never this one: as a paste target, our own pid would
 /// get ⌘V in our own window.
+/// AX first: NSWorkspace's answer follows our main run loop's workspace
+/// notifications and was seen stuck on loginwindow (its value at launch)
+/// while VS Code had the keys.
 pub fn frontmost() -> Option<i32> {
-    NSWorkspace::sharedWorkspace()
-        .frontmostApplication()
-        .map(|a| a.processIdentifier())
+    ax_frontmost()
+        .or_else(|| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()
+                .map(|a| a.processIdentifier())
+        })
         .filter(|pid| u32::try_from(*pid).ok() != Some(std::process::id()))
+}
+
+/// The app with the keys, as the system-wide AX element says.
+fn ax_frontmost() -> Option<i32> {
+    // SAFETY: a plain C constructor and setter on a fresh element.
+    let sys = unsafe {
+        let sys = AXUIElement::new_system_wide();
+        sys.set_messaging_timeout(AX_TIMEOUT_S);
+        sys
+    };
+    let app = ax_element(&sys, "AXFocusedApplication").ok()?;
+    let mut pid = 0;
+    // SAFETY: `pid` is a valid out-pointer for the call.
+    let err = unsafe { app.pid(NonNull::from(&mut pid)) };
+    (err == AXError::Success && pid > 0).then_some(pid)
+}
+
+/// Our own window has the keys: `frontmost` names no app then, and keys
+/// meant for "the app in front" (hands-free's Return and take-back into
+/// the panel's composer) go to ours as they are.
+pub fn ours_active() -> bool {
+    NSRunningApplication::currentApplication().isActive()
 }
 
 /// An Accessory app that stays active keeps winning the activation race:

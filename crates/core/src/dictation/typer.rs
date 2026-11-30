@@ -34,6 +34,14 @@ impl Typer {
         Ok(())
     }
 
+    /// Live mode, a fix phrase said: the text up to it, `kept`, shrinking
+    /// the screen's text if need be (what was typed from the phrase on).
+    pub(super) fn cut(&mut self, p: &dyn Platform, kept: &str) -> Result<bool> {
+        self.update(p, kept)?;
+        self.last = Some(Instant::now());
+        Ok(true)
+    }
+
     /// Live mode: type `target` unless that shrinks the text or is a big
     /// correction — allowed only once nothing reached the screen for a while.
     /// True if it was typed.

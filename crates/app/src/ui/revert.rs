@@ -21,6 +21,10 @@ use blitznir_core::platform::Rect;
 use freya::{prelude::*, winit::window::WindowLevel};
 use std::sync::Arc;
 
+/// A button's label 1 pt above the middle: its line keeps room below for
+/// descenders, so a word without them ("Cancel") sat low.
+const LABEL_PAD: (f32, f32, f32, f32) = (1.0, 12.0, 3.0, 12.0);
+
 /// Which box it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoxKind {
@@ -82,17 +86,9 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         }
     };
     let (title, act, keeps) = texts(shown.kind);
-    let closes = panel.clone();
-    let close = icon_button(&p, icons::X, "Close", true, move |_| closes.keep_rewrite());
-    let top = rect()
-        .width(Size::fill())
-        .horizontal()
-        .content(Content::flex())
-        .cross_align(Alignment::Center)
-        .child(rect().width(Size::flex(1.0)).child(head(&p, title)))
-        .child(close);
+    let top = top(&p, &panel, shown.kind, title);
     let action = button(&p, Look::Default)
-        .padding((2.0, 12.0))
+        .padding(LABEL_PAD)
         .child(label().text(act));
     let translation = matches!(shown.kind, BoxKind::Translation { .. });
     let writes = shown.kind == BoxKind::Translation { writes: true };
@@ -100,7 +96,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
     let (acts, opens, writer) = (panel.clone(), panel.clone(), panel.clone());
     let b = |text: &str| {
         button(&p, Look::Plain)
-            .padding((2.0, 12.0))
+            .padding(LABEL_PAD)
             .child(label().text(text.to_string()))
     };
     let write = writes.then(|| pressable(b("Write out"), move |_| writer.write_offer()));
@@ -131,7 +127,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         );
     rect()
         .expanded()
-        .background(p.bg)
+        .background(super::glow::wash(&p, super::glow::BOX))
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
@@ -151,14 +147,32 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
         .into_element()
 }
 
+/// The box's head: its title, the countdown to its close, and its x.
+fn top(p: &Palette, panel: &Arc<Panel>, kind: BoxKind, title: &str) -> Element {
+    let closes = panel.clone();
+    let close = icon_button(p, icons::X, "Close", true, move |_| closes.keep_rewrite());
+    rect()
+        .width(Size::fill())
+        .horizontal()
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .spacing(6.0)
+        .child(rect().width(Size::flex(1.0)).child(head(p, title)))
+        .child(super::countdown::Countdown {
+            total: crate::panel::box_time(kind, false),
+        })
+        .child(close)
+        .into_element()
+}
+
 /// The Translate button on a mouse selection: the whole box.
 fn pick(p: &Palette, panel: Arc<Panel>) -> Element {
     let b = button(p, Look::Plain)
-        .padding((2.0, 12.0))
+        .padding(LABEL_PAD)
         .child(label().text("Translate"));
     rect()
         .expanded()
-        .background(p.bg)
+        .background(super::glow::wash(p, super::glow::BOX))
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))

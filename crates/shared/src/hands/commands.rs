@@ -1,14 +1,32 @@
-//! What hands-free does on a command: Return, or the last sentence taken
-//! back, and spotting one said at a dictation's end.
+//! What hands-free does on a command: Return, the last sentence taken
+//! back, the edit phrase's rewrite opened, and spotting one said at a
+//! dictation's end.
 
 use super::Driver;
-use std::time::{Duration, Instant};
+use blitznir_core::wake::{Act, Kind, is_command};
+use std::{
+    sync::mpsc::Receiver,
+    time::{Duration, Instant},
+};
+
+/// What hands-free asks of the app.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Order {
+    /// The edit phrase: all of the app in front selected and the panel's
+    /// rewrite open on it, in front, before the dictation of its instruction
+    /// starts (returns once it is; false: it is not, none starts).
+    Edit,
+    /// The send phrase pressed Return: the dictation went out, its rewrite
+    /// box has nothing left to offer.
+    Sent,
+}
 
 /// A command said at a dictation's end, done once it is typed.
 #[derive(Clone, Copy)]
 pub(super) enum After {
     Scratch,
     Send,
+    Fix,
 }
 
 /// A command's words reach the live text this long after its pause at most.
@@ -29,6 +47,8 @@ impl Driver {
         if !self.alone.is_some_and(|t| now.duration_since(t) < ALONE) {
             return false;
         }
+        // not the edit phrase: the dictation goes on, its words the
+        // instruction, live in the box
         let commands = [(&w.scratch, After::Scratch), (&w.send, After::Send)];
         let Some((tail, setting, then)) = commands.into_iter().find_map(|(setting, then)| {
             blitznir_core::wake::command_tail(&live, setting).map(|t| (t, setting, then))
@@ -39,6 +59,32 @@ impl Driver {
         self.cut = Some((format!("{tail}, {setting}"), then));
         self.alone = None;
         true
+    }
+
+    /// The edit phrase said on its own, on a field that hides its text:
+    /// the panel's rewrite opens on all of it and a dictation of its
+    /// instruction starts, as the wake phrase's would (`feed` has the
+    /// phrase, taken off as heard). None: it was not said.
+    pub(super) fn edit_phrase(
+        &mut self,
+        text: &str,
+        whole: bool,
+        feed: &mut Option<Receiver<Vec<f32>>>,
+        now: Instant,
+    ) -> Option<Option<Act>> {
+        let w = &self.on.as_ref()?.0;
+        if !whole || w.edit.trim().is_empty() || !is_command(text, &w.edit) {
+            return None;
+        }
+        log::info!("wake: edit phrase in {text:?}");
+        if !(self.order)(Order::Edit) {
+            log::info!("wake: its window is not in front: no dictation");
+            return Some(None);
+        }
+        self.feed = feed.take();
+        // as the wake phrase's: its words' letters, taken off the dictation
+        self.heard = blitznir_core::wake::heard_whole(text);
+        Some(self.listener.hit(Kind::Wake, now))
     }
 
     /// The take-back phrase: the last sentence before the caret comes off.
@@ -102,6 +148,23 @@ impl Driver {
         }
     }
 
+    /// The send phrase in `text` with no dictation of ours before it: Return
+    /// wherever the keys are, its first word spelt as `send`'s, not only
+    /// sounding so ("Plätze sind." passed for "blitz send").
+    pub(super) fn send_here(&self, text: &str, send: &str) -> Option<Act> {
+        let first = text.split_whitespace().next().unwrap_or_default();
+        let heads =
+            blitznir_core::wake::alternatives(send).filter_map(|p| p.split_whitespace().next());
+        match heads
+            .into_iter()
+            .any(|h| blitznir_core::wake::spelt(first, h))
+        {
+            true => self.send(self.platform.focused_app()),
+            false => log::info!("wake: {text:?} sounds like the send phrase; nothing sent"),
+        }
+        None
+    }
+
     /// Return in `to`, the app the dictation went to, if it is still in
     /// front (Linux names no app: wherever the focus is).
     pub(super) fn send(&self, to: blitznir_core::platform::Focus) {
@@ -112,6 +175,7 @@ impl Driver {
         match self.platform.send(&to) {
             Ok(true) => {
                 log::info!("wake: sent");
+                (self.order)(Order::Sent);
                 (self.flash)("Sent");
             }
             Ok(false) => log::warn!("wake: the app did not come back; not sent"),

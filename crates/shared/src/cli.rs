@@ -7,6 +7,8 @@ use crate::{
     session::{Dictator, Note},
     stt,
 };
+mod fix_log;
+
 use blitznir_core::{
     Error, Result,
     config::{Config, Paths, SttModel},
@@ -35,7 +37,8 @@ const USAGE: &str = "usage: blitznir            the tray app (hotkeys, dictation
        blitznir listen [--seconds N] [--wav FILE] [--type]
          hands-free, typing nothing: listens N s (default 60) for [wake]'s
          phrases, on whatever `enabled` says, dictates into a text kept in
-         memory, and prints what it would have typed and each Return;
+         memory, and prints what it would have typed and each Return,
+         and each fix (`FIX` lines; no model asked) and the screen;
          --wav hears a recording instead of the microphone; --type types
          into the focused app and presses its Return for real.
        blitznir --help     this text
@@ -294,9 +297,15 @@ fn listen(args: &[String]) -> Result<()> {
     let send = move |n| drop(tx.send(n));
     let d = Dictator::new(target.clone(), store, cfg.clone(), Source::Mic, send);
     d.ready(Box::new(rec));
-    let hands = Hands::start(&paths, &cfg, target, d, source, |m| {
-        log::info!("flash: {m}")
-    })?;
+    let flash = |m| log::info!("flash: {m}");
+    let order = |o| {
+        log::info!("order: {o:?}");
+        false // no panel here
+    };
+    let hands = Hands::start(&paths, &cfg, target, d, source, flash, order)?;
+    if !typing {
+        fix_log::install(&hands);
+    }
     let t0 = Instant::now();
     let at = || t0.elapsed().as_secs_f32();
     out(&format!("listening {seconds} s for {:?}", cfg.wake.wake))?;
@@ -320,6 +329,10 @@ fn listen(args: &[String]) -> Result<()> {
         }
     }
     let _ = std::fs::remove_dir_all(&tmp);
+    out(&format!(
+        "SCREEN\t{}",
+        screen.screen().replace(['\t', '\n'], " ")
+    ))?;
     out(&format!(
         "screen: {:?}; Return pressed {sent} times",
         screen.screen()

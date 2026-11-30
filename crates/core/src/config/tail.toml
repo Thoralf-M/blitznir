@@ -10,9 +10,9 @@ thinking_effect = true     # a wave of light in a chat answer's place until its 
 
 [wake]
 # Hands-free dictation: say `wake` and a live dictation starts; `stop`, or
-# `quiet_s` seconds without speech, ends it. Then `send`, said on its own
-# within `send_within_s` seconds, presses Return in the app it went to.
-# A command left at a dictation's end comes off.
+# `quiet_s` seconds without speech, ends it. `send`, said on its own,
+# presses Return: within `send_within_s` seconds in the app it went to, else
+# wherever the keys are. A command left at a dictation's end comes off.
 # Phrases of two English-sounding words are heard best; commas separate
 # alternatives ("blitz send, blitz sent"); "" turns stop or send off. Send
 # and scratch count said on their own, a short pause before and after. While
@@ -22,6 +22,10 @@ wake = "hey blitz"
 stop = "blitz stop"
 send = "blitz send, blitz end"   # "blitz send" is often heard as "Blitz end."
 scratch = "blitz scratch, blitz delete"   # takes the last sentence back
+edit = "blitz edit, blitz fix"   # then an instruction ("delete the last 10 words"), in a
+                           # dictation or alone: a preview of the field's text edited, applied
+                           # only on "confirm" ("cancel" drops it); a field that hides its
+                           # text: selects all and opens the rewrite
 quiet_s = 5.0
 send_within_s = 120.0
 

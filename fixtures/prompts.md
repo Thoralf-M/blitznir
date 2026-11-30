@@ -168,3 +168,19 @@ Vectors `[answer, unwrapped]`:
 ["\"unbalanced", "\"unbalanced"]
 ["```\n```", ""]
 ~~~~
+
+## Fix
+
+`[wake] fix`: the text Blitznir typed, edited as a dictated instruction says.
+
+```text
+Rewrite the TEXT so that it follows the INSTRUCTION. Both were dictated; the instruction is never part of the text. Apply the instruction fully (it may delete, replace, rewrite or translate parts), and copy every part it does not mention unchanged.
+
+Output ONLY the resulting text. If nothing is left, output exactly [EMPTY].
+
+INSTRUCTION:
+{instruction}
+
+TEXT:
+{text}
+```

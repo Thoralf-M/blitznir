@@ -36,7 +36,12 @@ impl Panel {
     /// or typed when no prompt is left.
     pub fn rewrite_dictation(self: &Arc<Self>, text: String, shown: bool) {
         let d = self.cfg().dictation;
-        if text.trim().is_empty() {
+        // one that says the fix phrase and an instruction is hands-free's fix
+        let fix = || {
+            let w = self.cfg().wake.fix_in_dictation();
+            blitznir_core::wake::find_fix(&text, &w).is_some_and(|(_, i)| !i.is_empty())
+        };
+        if text.trim().is_empty() || shown && fix() {
             return;
         }
         let me = self.clone();
@@ -65,7 +70,7 @@ impl Panel {
     /// `rewrite_auto = false`: the box by the dictation, just typed, offers
     /// its rewrite. Not over our own composer, nor while a job runs.
     fn offer_rewrite(self: &Arc<Self>, text: &str) {
-        if self.window_focused() || lock(&self.view).job.busy() {
+        if self.window_focused() || lock(&self.view).job.busy() || self.just_sent() {
             return;
         }
         let to = self.platform.focused_app();
@@ -74,6 +79,25 @@ impl Panel {
         if !self.offer(to, text, text, BoxKind::Later) {
             lock(&self.view).bounds = before; // no box: nothing aims there
         }
+    }
+
+    /// Hands-free's send phrase pressed Return: the dictation's rewrite box
+    /// goes (the text went out), and one about to show does not.
+    pub(super) fn sent_out(&self) {
+        *lock(&self.sent) = Some(std::time::Instant::now());
+        let id = (lock(&self.revert).as_ref())
+            .filter(|o| o.fix.is_none() && !o.pick)
+            .map(|o| o.id);
+        if let Some(id) = id {
+            log::info!("revert: the dictation was sent; its box goes");
+            self.end_revert(Some(id));
+        }
+    }
+
+    /// The send phrase pressed Return a moment ago: a dictation's box that
+    /// would show now came after it, about text already sent.
+    fn just_sent(&self) -> bool {
+        lock(&self.sent).is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2))
     }
 
     /// The box's Rewrite: the dictation it showed, typed in its app,

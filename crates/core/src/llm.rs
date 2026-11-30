@@ -192,6 +192,23 @@ impl Client {
         Ok(a.await?.text)
     }
 
+    /// [`Client::stream`] held to the body's own max_tokens: an answer that
+    /// runs out is an error at once, never retried with more (a reasoning
+    /// model asked for an edit while someone waits: 8.6k chars of thinking
+    /// and its retry kept a fix's preview away a minute).
+    pub async fn stream_capped(
+        &self,
+        ep: &Endpoint,
+        body: Value,
+        on_delta: &mut OnDelta<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<String> {
+        let quiet = &mut |_: &str| {};
+        let cap = body["max_tokens"].as_u64().unwrap_or(0) as usize;
+        let a = self.answer(ep, (body, cap), (on_delta, quiet, strip_wrappers), cancel);
+        Ok(a.await?.text)
+    }
+
     /// [`Client::stream`] for a chat: its markdown as written, a code block
     /// that opens or closes the answer included, and the reasoning behind
     /// it, streamed to `on_thinking` as it comes. Its budget is its cap

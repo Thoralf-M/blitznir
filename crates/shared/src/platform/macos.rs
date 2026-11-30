@@ -8,11 +8,14 @@ mod pinch;
 mod tap;
 mod window;
 
+use backspace::utf16_chunks;
 use blitznir_core::{
     Error, Result,
     platform::{Bounds, CopyToken, Focus, KeyEvent, Platform, Rect},
 };
-use focus::{bring_front, editable, frontmost, nothing_selected, selection_bounds, yield_to};
+use focus::{
+    bring_front, editable, frontmost, nothing_selected, ours_active, selection_bounds, yield_to,
+};
 pub use grants::{PERMISSIONS, permission_help};
 use grants::{may_post, request_permissions};
 use objc2_app_kit::{
@@ -149,22 +152,6 @@ fn wait_released(max: Duration) -> bool {
         thread::sleep(Duration::from_millis(10));
     }
     true
-}
-
-/// ≤ 16 UTF-16 units per event (the API's limit), never ending on a high surrogate.
-fn utf16_chunks(s: &str) -> Vec<Vec<u16>> {
-    let u: Vec<u16> = s.encode_utf16().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < u.len() {
-        let mut end = (i + 16).min(u.len());
-        if end < u.len() && (0xD800..=0xDBFF).contains(&u[end - 1]) {
-            end -= 1;
-        }
-        out.push(u[i..end].to_vec());
-        i = end;
-    }
-    out
 }
 
 /// NSPasteboard is main-thread only: from any other thread AppKit traps
@@ -343,6 +330,10 @@ impl Platform for Mac {
         front(f)
     }
 
+    fn select_all(&self, f: &Focus) -> Result<bool> {
+        cmd_into(f, || layout_key('a', 0)) // 0: the ANSI A key
+    }
+
     fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
         pinch::watch(on)
     }
@@ -352,7 +343,7 @@ impl Platform for Mac {
     }
 
     fn send(&self, f: &Focus) -> Result<bool> {
-        if !front(f) {
+        if !(f.0.is_none() && ours_active() || front(f)) {
             return Ok(false);
         }
         wait_released(Duration::from_secs(2));

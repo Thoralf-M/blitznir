@@ -24,7 +24,7 @@ use blitznir_core::{
     tasks,
 };
 use freya::prelude::*;
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::sync::Arc;
 
 #[derive(PartialEq)]
 struct MessageCard {
@@ -311,20 +311,7 @@ impl Component for Band {
         let focus = use_a11y();
         let chosen = use_selection();
         let find = super::chat_find::use_back(focus);
-        // another chat, opened without a press (the tray, a hotkey): the
-        // selection's offsets would pick out its text
-        // what it shows as it is made counts as seen: back from Settings
-        // is no other chat
-        let now = ui.chatting.then(|| ui.chat_id.clone());
-        let (shown, switched) = (use_hook(|| Rc::new(RefCell::new(now))), chosen.clone());
-        use_side_effect(move || {
-            let u = state.read();
-            let now = u.chatting.then(|| u.chat_id.clone());
-            if shown.replace(now.clone()) != now {
-                switched.clear();
-                find.leave(); // its matches were the other chat's
-            }
-        });
+        super::chat_find::use_switch(&ui, state, chosen.clone(), find);
         let (wave, fading) = use_wave(ui.thinking, ui.streaming.is_some(), ui.messages.len());
         let live = use_live(state, follow.clone());
         let panel = use_consume::<Arc<Panel>>();
@@ -349,7 +336,8 @@ impl Component for Band {
         // so ⌘C and the scroll keys reach it; the selection view's text is
         // Selectable, which keeps its press to itself
         let scroll = follow.controller();
-        let (edge, dragged, let_go) = (follow.clone(), follow.clone(), follow);
+        let (edge, dragged, let_go, wheel) =
+            (follow.clone(), follow.clone(), follow.clone(), follow);
         let (menu, menu_panel) = (chosen.clone(), use_consume::<Arc<Panel>>());
         let click = move |e: Event<PointerEventData>| {
             down.down(&e);
@@ -387,6 +375,10 @@ impl Component for Band {
                         let_go.released();
                         released.released();
                     })
+                    // a wheel or trackpad scroll is no selecting drag: a press
+                    // let go outside the window never reached the up above,
+                    // and its edge scroll fought every scroll down after it
+                    .on_wheel(move |_| wheel.released())
                     // a right-click keeps it, for its menu
                     .on_global_pointer_down(move |e: Event<PointerEventData>| {
                         e.data().is_primary().then(|| anywhere.clear());

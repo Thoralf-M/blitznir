@@ -4,7 +4,7 @@
 
 use super::{
     alternatives,
-    sound::{distance, heard_as, letters, sound},
+    sound::{distance, heard_as, letters, opens, sound},
 };
 
 /// `text` without a stop phrase it ends with (said to end the dictation,
@@ -86,6 +86,17 @@ pub fn said_prefix(text: &str, setting: &str) -> Option<String> {
     })
 }
 
+/// A phrase said on its own as a dictation's head to take off: all its
+/// words, as letters (said_prefix's shortest match left the last word of
+/// a three-word phrase).
+pub fn heard_whole(text: &str) -> String {
+    text.split_whitespace()
+        .map(letters)
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub fn strip_head(text: &str, wake: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     // none found: the dictation began after it, mid-breath ("give me…")
@@ -117,22 +128,25 @@ pub fn strip_head(text: &str, wake: &str) -> String {
 }
 
 /// How many of `words` the wake phrase is: the phrase's last k words, the
-/// longest the text starts with, spelt all but exactly; else two words,
+/// longest the text starts with of any alternative (the edit phrase,
+/// heard whole, outlasts the wake phrase's "blitz"), spelt all but
+/// exactly; else two words,
 /// the second the phrase's last as written, a mark after it ("Okay
 /// Blitz,"). Never by sound: that ate "Hey, let's" of "Hey, let's meet".
 fn head_words(words: &[&str], wake: &str) -> Option<usize> {
-    for phrase in alternatives(wake) {
+    let longest = alternatives(wake).filter_map(|phrase| {
         let said: Vec<&str> = phrase.split_whitespace().collect();
-        for k in (1..=said.len().min(words.len())).rev() {
+        (1..=said.len().min(words.len())).rev().find(|&k| {
             // word by word: run together, "Der Blitz" passed for "hey blitz"
             let close = |(w, p): (&&str, &&str)| {
                 let p = letters(p);
                 distance(&letters(w), &p) <= (p.chars().count() / 3).max(1)
             };
-            if words[..k].iter().zip(&said[said.len() - k..]).all(close) {
-                return Some(k);
-            }
-        }
+            words[..k].iter().zip(&said[said.len() - k..]).all(close)
+        })
+    });
+    if let Some(k) = longest.max() {
+        return Some(k);
     }
     // the dictation's own spelling: any word, then the last one as written
     // and a mark after it ("Okay Blitz,"); "Der Blitz hat…" has none
@@ -308,14 +322,6 @@ fn command(words: &[&str], phrase: &str) -> bool {
         heard_as(said, w) || (!said.is_ascii() && sound(said) == sound(w))
     };
     opens(words[0], head) && (1..want.len()).all(heard)
-}
-
-/// A command's first word as said: within a letter, or its sound (the speech
-/// model wrote "blitz" as "Блиц" and "Плитс" for a speaker it took for Russian).
-fn opens(said: &str, head: &str) -> bool {
-    let (said, head) = (letters(said), letters(head));
-    let slack = (head.chars().count() / 4).max(1);
-    distance(&said, &head) <= slack || sound(&said) == sound(&head)
 }
 
 /// A two-word command run together in one breath: its first word, then one

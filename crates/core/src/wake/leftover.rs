@@ -21,9 +21,11 @@ pub fn strip_leftover(text: &str, commands: &[String]) -> String {
 /// then does, as a command said at its end would (its cut and deed go
 /// together; a "blitz send" only the final pass caught sent nothing).
 pub fn leftover_command(text: &str, commands: &[String]) -> Option<(String, String)> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let phrases = (commands.iter()).flat_map(|c| alternatives(c).map(move |p| (c, p)));
-    let found = phrases.filter_map(|(c, p)| {
+    let phrases = || (commands.iter()).flat_map(|c| alternatives(c).map(move |p| (c, p)));
+    let words: Vec<&str> = (text.split_whitespace())
+        .flat_map(|w| unglue(w, phrases().map(|(_, p)| p)))
+        .collect();
+    let found = phrases().filter_map(|(c, p)| {
         let want: Vec<&str> = p.split_whitespace().collect();
         let last = *want.last()?;
         [want.len(), want.len() + 1]
@@ -48,7 +50,31 @@ pub fn leftover_command(text: &str, commands: &[String]) -> Option<(String, Stri
     let (first, command) = found.max_by_key(|(w, _)| w.len())?;
     let at = first.as_ptr() as usize - text.as_ptr() as usize;
     let kept = text[..at].trim_end_matches(|c: char| c.is_whitespace() || ",;:-–".contains(c));
-    Some((kept.to_string(), command.clone()))
+    // said more than once, as one does who thinks it was missed: each off
+    let kept = match super::fix::find_fix(kept, command) {
+        Some((before, again)) if again.is_empty() => before,
+        _ => kept.to_string(),
+    };
+    Some((kept, command.clone()))
+}
+
+/// A command run into one word, as a retry said fast is written
+/// ("…blitz send Blitzend."), the rest spelt exactly ("Blitzende" stays):
+/// its head and the rest, slices of `word`.
+fn unglue<'a, 'p>(word: &'a str, phrases: impl Iterator<Item = &'p str>) -> Vec<&'a str> {
+    for p in phrases {
+        let mut want = p.split_whitespace();
+        let (Some(head), Some(next)) = (want.next(), want.next()) else {
+            continue;
+        };
+        let (Some(h), Some(rest)) = (word.get(..head.len()), word.get(head.len()..)) else {
+            continue;
+        };
+        if h.eq_ignore_ascii_case(head) && letters(rest) == letters(next) {
+            return vec![h, rest];
+        }
+    }
+    vec![word]
 }
 
 /// A command's later word: as an accent leaves it, by sound in Cyrillic, or
@@ -76,6 +102,7 @@ mod tests {
             "blitz send",
             "blitz scratch, blitz delete",
             "blitz edit",
+            "blitz fix",
         ]
         .map(String::from)
         .to_vec()
@@ -98,9 +125,39 @@ mod tests {
                 "So I don't know what's left blitz SendSend",
                 "So I don't know what's left",
             ),
+            (
+                "What is running right now. Blitzsend.",
+                "What is running right now.",
+            ),
         ] {
             assert_eq!(strip_leftover(text, &c), kept, "{text}");
         }
+    }
+
+    #[test]
+    fn a_command_said_again_run_together_comes_off() {
+        // the owner's: "blitz send" missed, then "blitz end" said as one word
+        let c = ["blitz send, blitz end".to_string()];
+        let t = "What is running right now blitz send blitzend";
+        let (kept, command) = leftover_command(t, &c).unwrap();
+        assert_eq!(kept, "What is running right now");
+        assert_eq!(command, c[0]);
+        assert_eq!(strip_leftover("Ein Blitzende.", &c), "Ein Blitzende.");
+    }
+
+    #[test]
+    fn a_fix_said_again_and_again_all_comes_off() {
+        // the owner's dictation, its end three tries at "blitz fix"
+        let t = "Ein Test auf Deutsch, and now in English. Blitzfix. Блиц фикс fix. Blitz fix";
+        let (kept, command) = leftover_command(t, &commands()).unwrap();
+        assert_eq!(kept, "Ein Test auf Deutsch, and now in English.");
+        assert_eq!(command, "blitz fix");
+        assert_eq!(strip_leftover("Fix it. Блиц фикс.", &commands()), "Fix it.");
+        // only whole sentences: "Fix the bug." is no phrase said again
+        assert_eq!(
+            strip_leftover("Fix the bug. Blitz fix", &commands()),
+            "Fix the bug."
+        );
     }
 
     #[test]
