@@ -49,10 +49,15 @@ half4 main(float2 p) {
 }
 ";
 
+/// Fills kept: the panel's and a box's (two strengths), each in both themes.
+const KEPT: usize = 4;
+
 thread_local! {
-    /// The fill last made, by (background, accent): the same one keeps its
-    /// identity, so Freya does not take it for a change each render.
-    static MADE: RefCell<Option<Made>> = const { RefCell::new(None) };
+    /// The fills made, by (background, accent, strength): the same one keeps
+    /// its identity, so Freya does not take it for a change each render.
+    /// One per key: the panel and a box (separate windows, one UI thread)
+    /// took turns recompiling the shader with a single slot.
+    static MADE: RefCell<Vec<Made>> = const { RefCell::new(Vec::new()) };
 }
 
 /// A fill and the (background, accent, strength) it was made for.
@@ -91,10 +96,17 @@ pub fn wash(p: &Palette, strength: f32) -> Fill {
     let id = |c: Color| u32::from_be_bytes([c.a(), c.r(), c.g(), c.b()]);
     let key = (id(bg), id(accent), k.to_bits());
     MADE.with_borrow_mut(|made| {
-        if made.as_ref().is_none_or(|(k, _)| *k != key) {
-            *made = fill(bg, accent, k).map(|f| (key, f));
+        if let Some((_, f)) = made.iter().find(|(k, _)| *k == key) {
+            return f.clone();
         }
-        made.as_ref().map_or(Fill::Color(bg), |(_, f)| f.clone())
+        let Some(f) = fill(bg, accent, k) else {
+            return Fill::Color(bg);
+        };
+        if made.len() == KEPT {
+            made.remove(0);
+        }
+        made.push((key, f.clone()));
+        f
     })
 }
 
