@@ -69,7 +69,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 105] = tests![
+const TESTS: [Test; 106] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -99,6 +99,7 @@ const TESTS: [Test; 105] = tests![
     quick::a_quick_translation_on_a_page_shows_the_panel,
     buttons::a_buttons_hotkey_runs_that_button,
     buttons::the_button_editor_has_the_hotkey,
+    buttons::a_refused_hotkey_stays_with_its_button,
     a_panel_shown_before_any_open_has_its_sidebar,
     jobs::a_cancelled_dictation_rewrite_leaves_the_next_paste_alone,
     jobs::a_cancelled_dictation_rewrite_gives_the_focus_back,

@@ -56,6 +56,60 @@ pub fn the_button_editor_has_the_hotkey(proxy: &LaunchProxy) {
     );
 }
 
+/// A hotkey the file refuses stays typed in its own button's field only:
+/// opening another button's prompt shows that button's hotkey, and what is
+/// typed there goes to it alone.
+pub fn a_refused_hotkey_stays_with_its_button(proxy: &LaunchProxy) {
+    use blitznir_core::config::form::{self, Rows};
+    let panel = panel(proxy, "refused-hotkey", &[]);
+    panel.show_settings(true);
+    panel.form_add(Rows::Actions);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, 900.0), |_| {}, 1.0);
+    settle(&mut t);
+    press_label_starting(&mut t, "The text below"); // Rewrite's prompt, open
+    let record = label_at(&t, "Record").expect("the hotkey's Record");
+    let field = (
+        f64::from(record.min_x()) - 60.0,
+        f64::from(record.center().y),
+    );
+    t.move_cursor(field);
+    t.click_cursor(field);
+    settle(&mut t);
+    t.write_text("Q");
+    settle(&mut t);
+    assert!(panel.ui().form_error.is_some(), "Q is no hotkey: refused");
+    assert!(
+        paragraph_with(&t, "Q").is_some(),
+        "the refused draft, shown"
+    );
+    // the second button's prompt, to find its preview by
+    panel.form_set(
+        blitznir_app::panel::form::Target::Cell(Rows::Actions, 1, &form::ACTIONS[1]),
+        "Second: {text}".into(),
+    );
+    settle(&mut t);
+    press_label_starting(&mut t, "Second: ");
+    settle(&mut t);
+    assert!(
+        paragraph_with(&t, "Q").is_none(),
+        "the first button's refused hotkey is not in the second's field"
+    );
+    let record = label_at(&t, "Record").expect("the second's Record");
+    let field = (
+        f64::from(record.min_x()) - 60.0,
+        f64::from(record.center().y),
+    );
+    t.move_cursor(field);
+    t.click_cursor(field);
+    settle(&mut t);
+    t.write_text("F");
+    settle(&mut t);
+    let tried = format!("{:?}", panel.ui().form_error);
+    assert!(!tried.contains("QF"), "only what was typed here: {tried}");
+}
+
 /// The composer's tools in a window narrow enough to squeeze them but wide
 /// enough to keep the sidebar: Screenshot, the paste icon and the buttons
 /// never overlap; the paste button, two gaps and Translate's padding (48

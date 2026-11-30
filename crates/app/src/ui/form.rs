@@ -88,14 +88,15 @@ impl Component for Edit {
         let panel = use_consume::<Arc<Panel>>();
         let mut local = use_state(|| self.value.clone());
         let seen = use_hook(|| Rc::new(RefCell::new(self.value.clone())));
-        if *seen.borrow() != self.value {
-            *seen.borrow_mut() = self.value.clone();
-            local.set_if_modified(self.value.clone());
-        }
         let target = self.target;
         // the effect keeps its first closure: it reads the input's target
         // now, as one Edit serves every button's prompt in turn
         let aim = use_hook(|| Rc::new(Cell::new(target)));
+        // another target is another input: a refused draft stays with its own
+        if *seen.borrow() != self.value || aim.get() != target {
+            *seen.borrow_mut() = self.value.clone();
+            local.set_if_modified(self.value.clone());
+        }
         aim.set(target);
         let (push, was, at) = (panel.clone(), seen.clone(), aim.clone());
         use_side_effect(move || {
