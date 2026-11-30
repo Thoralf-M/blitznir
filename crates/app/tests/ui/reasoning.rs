@@ -230,3 +230,33 @@ pub fn the_thinking_row_streams_live(proxy: &LaunchProxy) {
     assert_eq!(text_from(&t, "w01"), Some(all), "still open, all of it");
     assert!(paragraph_with(&t, "Blue.").is_some());
 }
+
+/// A trace opened in one chat is that chat's: the next chat's answer in
+/// the same place shows its own trace folded.
+pub fn an_open_trace_stays_with_its_chat(proxy: &LaunchProxy) {
+    const FIRST: &str = "Wait, I'll check the sky first.";
+    const SECOND: &str = "Hmm, the sea is blue too.";
+    let mut a = named("Why blue?");
+    (a.messages[1].thinking, a.messages[1].unthought) = (FIRST.into(), Unthought::RanOut);
+    let mut b = named("Why sea?");
+    (b.messages[1].thinking, b.messages[1].unthought) = (SECOND.into(), Unthought::RanOut);
+    let panel = panel(proxy, "thinking-per-chat", &[a.clone(), b.clone()]);
+    panel.open_chat(&a.id);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    press_label(&mut t, "Thinking (ran out, answered without it)");
+    assert!(
+        paragraph_with(&t, FIRST).is_some(),
+        "the first chat's, open"
+    );
+    panel.open_chat(&b.id);
+    settle(&mut t);
+    assert_eq!(panel.ui().chat_id, b.id, "the second chat open");
+    assert!(label_at(&t, "Thinking (ran out, answered without it)").is_some());
+    assert!(
+        paragraph_with(&t, SECOND).is_none(),
+        "the second chat's trace folded"
+    );
+}

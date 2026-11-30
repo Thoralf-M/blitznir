@@ -209,7 +209,9 @@ fn chat(
             fold: (live.1 == Some(i)).then_some(live.0),
             retry: i + 1 == n && retryable(ui, i),
         };
-        out.push(rect().key(i).width(Size::fill()).child(card).into());
+        // keyed by chat too: a card's own state (a trace's fold) is its chat's
+        let key = (ui.chat_id.as_str(), i);
+        out.push(rect().key(key).width(Size::fill()).child(card).into());
     }
     if let Some(card) = card {
         out.insert(

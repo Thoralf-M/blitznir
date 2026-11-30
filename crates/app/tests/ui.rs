@@ -69,7 +69,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 106] = tests![
+const TESTS: [Test; 107] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -161,6 +161,7 @@ const TESTS: [Test; 106] = tests![
     reasoning::opening_a_thinking_row_keeps_the_scroll,
     reasoning::a_long_trace_shows_whole_and_folds_from_its_end,
     reasoning::the_thinking_row_streams_live,
+    reasoning::an_open_trace_stays_with_its_chat,
     buttons::the_buttons_row_unwraps_once_it_fits,
     pages::a_record_ends_with_settings,
     chat_find::find_in_a_chat_selects_each_match_in_view,
