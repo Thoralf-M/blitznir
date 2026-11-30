@@ -154,7 +154,7 @@ fn list(
     let window = super::window_size();
     let room = at.max_x() - 8.0;
     let picked = current(ui);
-    let rows = ui.models.iter().enumerate().map(|(i, r)| {
+    let rows = ui.models.iter().map(|r| {
         let (panel, row) = (panel.clone(), r.clone());
         let on = !r.error && r.endpoint == picked.endpoint && r.model == picked.model;
         let press = EventHandler::new(move |_| {
@@ -164,7 +164,8 @@ fn list(
             }
         });
         Tip::new(r.label.clone() + if r.vision { " · accepts images" } else { "" })
-            .key(i)
+            // by the model: a list refreshed while open keeps the focused row's
+            .key((&r.endpoint, &r.model, r.error))
             .child(Choice {
                 row: r.clone(),
                 room: room - 24.0,
