@@ -188,6 +188,49 @@ pub fn the_fix_box_shows_the_edit_struck_and_new(proxy: &LaunchProxy) {
     }
 }
 
+/// Return in the box's instruction field is the field's: emptied and
+/// Return, it asks nothing and confirms nothing (the box's own Return
+/// confirms only from outside the field).
+pub fn return_in_the_emptied_instruction_confirms_nothing(proxy: &LaunchProxy) {
+    use blitznir_app::ui::fix::{Preview, app};
+    use freya::prelude::{Key, NamedKey, Size2D};
+    use freya_testing::prelude::*;
+    let edit = "We meet on Tuesday at noon. See you there.";
+    let (panel, platform) = fixing(proxy, "fix-field-return", edit);
+    let said = "Monday, I meant Tuesday";
+    ask(&panel, said);
+    wait_for("the preview", || panel.fix_waiting());
+    let preview = Preview {
+        instruction: said.into(),
+        parts: diff::words(TYPED, edit),
+        note: None,
+        working: false,
+        subject: String::new(),
+    };
+    let (w, h) = blitznir_app::panel::fix_box_size(&preview.text());
+    let shown = panel.clone();
+    let view = move || app(shown.clone(), preview.clone());
+    let (mut t, ()) = TestingRunner::new(view, Size2D::new(w as f32, h as f32), |_| {}, 1.0);
+    settle(&mut t);
+    let (_, at) = paragraph_with(&t, said).expect("the instruction field");
+    t.click_cursor((f64::from(at.max_x()) - 2.0, f64::from(at.center().y)));
+    settle(&mut t);
+    for _ in 0..said.chars().count() + 2 {
+        t.press_key(Key::Named(NamedKey::End));
+        t.press_key(Key::Named(NamedKey::Backspace));
+    }
+    settle(&mut t);
+    assert!(paragraph_with(&t, said).is_none(), "the field emptied");
+    t.press_key(Key::Named(NamedKey::Enter));
+    settle(&mut t);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(platform.screen(), TYPED, "nothing typed");
+    assert!(
+        panel.fix_waiting(),
+        "the preview still waits for its answer"
+    );
+}
+
 /// Working ("Listening for what to fix…", "Fixing…"): the note with the
 /// chat's thinking wave behind it, and no Confirm (`UI_SHOTS`).
 pub fn the_working_fix_box_waves_behind_its_note(proxy: &LaunchProxy) {

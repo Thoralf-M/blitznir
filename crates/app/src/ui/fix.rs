@@ -174,7 +174,10 @@ fn instruction(
         if !asked.is_empty() {
             again.refix(asked);
         }
-        e.stop_propagation(); // not the box's Return, which confirms
+        // not the box's Return, which confirms: stopping the bubble alone
+        // leaves the global key down; only prevent_default cancels it
+        e.stop_propagation();
+        e.prevent_default();
         false
     };
     Input::new(said)
