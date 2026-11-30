@@ -47,7 +47,7 @@ impl Component for Edge {
                 }
                 let h = super::super::window_size().height.max(1.0);
                 let to = (block + up as f32).clamp(floor, most.max(floor));
-                drag.set(Some(to / h));
+                drag.set_if_modified(Some(to / h));
             }
         };
         let up = move |_: Event<PointerEventData>| {

@@ -175,17 +175,17 @@ fn hover(
     p.on_pointer_move(move |e: Event<PointerEventData>| {
         let over =
             drag_origin.read().is_some() || over_glyphs(&holder.read(), e.element_location());
-        if *beam.read() != over {
-            beam.set(over);
-        }
+        beam.set_if_modified(over);
     })
-    .on_pointer_enter(move |_| hovering.set(true))
+    .on_pointer_enter(move |_| hovering.set_if_modified(true))
     .on_pointer_leave(move |_| {
-        hovering.set(false);
-        beam.set(false);
+        hovering.set_if_modified(false);
+        beam.set_if_modified(false);
     })
+    // a write re-renders this text: only one with a selection is cleared,
+    // not every paragraph of the chat or the form at each click
     .on_global_pointer_down(move |_: Event<PointerEventData>| {
-        if !hovering() {
+        if !hovering() && editable.editor().peek().has_any_selection() {
             editable.editor_mut().write().clear_selection();
         }
     })

@@ -149,12 +149,11 @@ fn instruction(
                 let mut tick = 0u32;
                 loop {
                     let now = heard.fix_said();
-                    if !now.is_empty() && *said.peek() != now {
-                        said.set(now);
+                    if !now.is_empty() {
+                        said.set_if_modified(now);
                     }
                     if tick.is_multiple_of(4) {
-                        let on = !*blink.peek();
-                        blink.set(on);
+                        blink.toggle();
                     }
                     timer(std::time::Duration::from_millis(130)).await;
                     tick = tick.wrapping_add(1);

@@ -85,7 +85,7 @@ impl Component for Splitter {
         };
         let moved = move |e: Event<PointerEventData>| {
             if let Some((x, w)) = from() {
-                drag.set(Some(w + (e.global_location().x - x) as f32));
+                drag.set_if_modified(Some(w + (e.global_location().x - x) as f32));
             }
         };
         let up = move |_: Event<PointerEventData>| {
