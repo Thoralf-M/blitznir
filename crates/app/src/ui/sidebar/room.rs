@@ -136,18 +136,25 @@ pub(super) fn use_room(shows: [bool; 2], chats_open: bool, kept: Option<f32>) ->
         true => laid.block.get() + laid.chats.get() - keep,
         false => f32::MAX,
     };
+    let mut rise = None;
     let (cap, block) = match drag().or(kept) {
         None => (caps(h, open, chats_open, &short), None),
         Some(share) => {
             let block = (share * h).clamp(floor, most.max(floor));
             // a list opened with no room: the edge rises to show a row, and stays
             if measured && drag().is_none() && block > share * h + 0.5 {
-                panel.set_history_share(block / h);
+                rise = Some(block / h);
             }
             let each = shared((block - chrome).max(0.0), open.max(1), &short);
             (each, Some(block))
         }
     };
+    // kept after the render, not in it: the panel saves it to state.json
+    use_side_effect_with_deps(&rise, move |rise| {
+        if let Some(share) = *rise {
+            panel.set_history_share(share);
+        }
+    });
     laid.last.set((cap, shows));
     let edge = Edge {
         drag,
