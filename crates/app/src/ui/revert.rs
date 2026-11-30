@@ -75,10 +75,11 @@ pub fn config(panel: Arc<Panel>, shown: Shown, at: Rect) -> WindowConfig {
 pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
     let theme = use_init_theme(|| style::theme(super::dark()));
     let p = Palette::of(&theme.read());
-    if shown.kind == BoxKind::Pick {
-        return pick(&p, panel); // a window's kind never changes: same hooks each run
-    }
+    // before the pick's return: the same hooks on every render, whatever the kind
     let replaces = use_state(|| shown.replaces.unwrap_or(true));
+    if shown.kind == BoxKind::Pick {
+        return pick(&p, panel);
+    }
     let keys = panel.clone();
     let on_key = move |e: Event<KeyboardEventData>| {
         if e.key == Key::Named(NamedKey::Escape) {

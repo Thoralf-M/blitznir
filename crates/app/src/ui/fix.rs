@@ -102,8 +102,9 @@ pub fn app(panel: Arc<Panel>, preview: Preview) -> Element {
     let listening = preview.working && preview.instruction.is_empty();
     let shows = !preview.parts.is_empty() || !preview.subject.is_empty();
     let asked = use_state(|| preview.instruction.clone());
+    let blink = use_listening(&panel, listening, asked);
     let said = (listening || !preview.instruction.is_empty())
-        .then(|| instruction(&p, &panel, &preview, asked));
+        .then(|| instruction(&p, &panel, (listening, blink), asked));
     rect()
         .expanded()
         .background(super::glow::wash(&p, super::glow::BOX))
@@ -130,16 +131,10 @@ pub fn app(panel: Arc<Panel>, preview: Preview) -> Element {
         .into_element()
 }
 
-/// What was said after the fix phrase, in a field: typed over and Return,
-/// the text is asked again with it (the box takes the keys once clicked).
-fn instruction(
-    p: &Palette,
-    panel: &Arc<Panel>,
-    preview: &Preview,
-    mut said: State<String>,
-) -> Element {
-    // listening: the words after the phrase fill it as they are said
-    let listening = preview.working && preview.instruction.is_empty();
+/// While `listening`, the words after the fix phrase fill `said` as they
+/// are said, and the returned caret blinks. Called on every render, as
+/// hooks must be: the field showing it comes and goes with the preview.
+fn use_listening(panel: &Arc<Panel>, listening: bool, mut said: State<String>) -> State<bool> {
     let heard = panel.clone();
     let mut blink = use_state(|| true);
     use_hook(move || {
@@ -161,6 +156,17 @@ fn instruction(
             });
         }
     });
+    blink
+}
+
+/// What was said after the fix phrase, in a field: typed over and Return,
+/// the text is asked again with it (the box takes the keys once clicked).
+fn instruction(
+    p: &Palette,
+    panel: &Arc<Panel>,
+    (listening, blink): (bool, State<bool>),
+    said: State<String>,
+) -> Element {
     if listening {
         return heard_field(p, &said.read(), *blink.read());
     }
