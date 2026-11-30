@@ -20,9 +20,11 @@ impl Component for Countdown {
         let p = use_palette();
         let start = use_hook(Instant::now);
         let mut tick = use_state(|| 0u32);
+        let total = self.total;
         use_hook(move || {
             spawn(async move {
-                loop {
+                // an empty ring stays empty: no repaints after its time
+                while start.elapsed() < total {
                     timer(STEP).await;
                     *tick.write() += 1;
                 }
