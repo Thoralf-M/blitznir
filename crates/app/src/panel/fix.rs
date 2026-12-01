@@ -149,7 +149,11 @@ impl Panel {
                 return;
             }
             match out {
-                Ok(a) => me.preview_fix(id, &tasks::fix_result(&typed, &a), &instruction),
+                Ok(a) => {
+                    let said = blitznir_core::SAID;
+                    log::debug!(target: said, "edit: {instruction:?} on {typed:?}, answer {a:?}");
+                    me.preview_fix(id, &tasks::fix_result(&typed, &a), &instruction)
+                }
                 Err(e) => {
                     log::warn!("fix failed: {e}");
                     let why = format!("Fix failed: {}", e.detailed());

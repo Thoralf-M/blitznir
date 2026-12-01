@@ -3,6 +3,7 @@
 use crate::{
     audio::{self, Source},
     hands::Hands,
+    logging::DebugLog,
     platform,
     session::{Dictator, Note},
     stt,
@@ -302,7 +303,15 @@ fn listen(args: &[String]) -> Result<()> {
         log::info!("order: {o:?}");
         false // no panel here
     };
-    let hands = Hands::start(&paths, &cfg, target, d, source, flash, order)?;
+    let hands = Hands::start(
+        &paths,
+        &cfg,
+        target,
+        d,
+        (source, DebugLog::off()),
+        flash,
+        order,
+    )?;
     if !typing {
         fix_log::install(&hands);
     }

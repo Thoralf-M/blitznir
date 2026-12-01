@@ -10,7 +10,8 @@ use crate::{
 use blitznir::{
     audio::Source,
     hands::{Fix, Hands},
-    logging, platform,
+    logging::{self, DebugLog},
+    platform,
     session::{Dictator, Note},
     stt,
 };
@@ -81,16 +82,16 @@ fn fonts(config: LaunchConfig) -> LaunchConfig {
 /// The lock, then the log: only the start that holds the lock opens
 /// blitznir.log (emptied there once too big); a second start would empty
 /// the running one's. None: another one holds it.
-fn start(paths: &Paths) -> Result<Option<File>> {
+fn start(paths: &Paths) -> Result<Option<(File, DebugLog)>> {
     let lock = single_instance(paths);
     let held = matches!(lock, Ok(Some(_)));
-    logging::init(held.then(|| paths.log()).as_deref());
-    lock
+    let debug = logging::init(held.then(|| paths.log()).as_deref());
+    Ok(lock?.map(|f| (f, debug)))
 }
 
 pub fn run() -> Result<()> {
     let paths = Paths::user()?;
-    let Some(_lock) = start(&paths)? else {
+    let Some((_lock, debug)) = start(&paths)? else {
         log::info!("already running; a second start was ignored");
         return Ok(());
     };
@@ -106,6 +107,7 @@ pub fn run() -> Result<()> {
             (Config::default(), true)
         }
     };
+    debug.set(&paths.debug_log(), cfg.log.debug);
     let store = Arc::new(Store::new(paths.clone(), history_cap(&cfg, broken_config))?);
     // after the lock: a second start must not take the running one's recording
     if let Err(e) = store.recover_recording() {
@@ -118,7 +120,7 @@ pub fn run() -> Result<()> {
     let caret = Caret::new(platform.clone(), proxy.clone(), cfg.panel.dictation_effect);
     let (own, ears) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
     let dictator = dictator(&platform, &store, &cfg, &tray, &caret, (&own, &ears));
-    let hands = hands(&paths, &cfg, &platform, &dictator, (&tray, &own))?;
+    let hands = hands(&paths, &cfg, &platform, &dictator, (&tray, &own, &debug))?;
     let _ = ears.set(hands.clone());
     fix_to_panel(&hands, &own, &caret);
     if broken_config {
@@ -133,7 +135,8 @@ pub fn run() -> Result<()> {
         tray: tray.clone(),
         proxy,
     };
-    let panel = Panel::new(parts, hooks(&tray, &dictator, &caret, (reload, hands)))?;
+    let to = (reload, hands, (debug, paths.debug_log()));
+    let panel = Panel::new(parts, hooks(&tray, &dictator, &caret, to))?;
     let _ = own.set(Arc::downgrade(&panel));
     tray.set_panel(&panel);
     hotkeys(&platform, &cfg, dictator.clone(), panel.clone(), reloads);
@@ -171,14 +174,22 @@ fn hands(
     cfg: &Config,
     platform: &Arc<dyn Platform>,
     dictator: &Arc<Dictator>,
-    (tray, own): (&Arc<Tray>, &Later<Weak<Panel>>),
+    (tray, own, debug): (&Arc<Tray>, &Later<Weak<Panel>>, &DebugLog),
 ) -> Result<Arc<Hands>> {
     let t = tray.clone();
     let flash = move |msg| t.flash(msg);
     let to = own.clone();
     let order = move |o| (to.get().and_then(Weak::upgrade)).is_some_and(|p| p.order(o));
     let (p, d) = (platform.clone(), dictator.clone());
-    Ok(Hands::start(paths, cfg, p, d, Source::Mic, flash, order)?)
+    Ok(Hands::start(
+        paths,
+        cfg,
+        p,
+        d,
+        (Source::Mic, debug.clone()),
+        flash,
+        order,
+    )?)
 }
 
 /// `[wake] fix`: hands-free's fix to the panel (`own`, set once it exists),
@@ -252,7 +263,11 @@ fn hooks(
     tray: &Arc<Tray>,
     dictator: &Arc<Dictator>,
     caret: &Arc<Caret>,
-    (reload, hands): (mpsc::Sender<Config>, Arc<Hands>),
+    (reload, hands, debug): (
+        mpsc::Sender<Config>,
+        Arc<Hands>,
+        (DebugLog, std::path::PathBuf),
+    ),
 ) -> Hooks {
     let (t, d) = (tray.clone(), dictator.clone());
     let busy = move |title: Option<&'static str>| match title {
@@ -267,6 +282,7 @@ fn hooks(
             c.set_on(cfg.panel.dictation_effect);
             let _ = reload.send(cfg.clone()); // fails only when hotkeys never started
             hands.configure(cfg);
+            debug.0.set(&debug.1, cfg.log.debug);
         }),
     }
 }

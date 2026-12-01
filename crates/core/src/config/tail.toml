@@ -35,3 +35,8 @@ paste_keys = "ctrl+v"      # sent to paste back (terminals want ctrl+shift+v)
 undo_keys = "ctrl+z"       # sent by Undo last replace
 copy_keys = "ctrl+insert"  # copies the selection where the app shares none; "" = never (a
                            # terminal with nothing selected shows it as "5~")
+
+[log]
+debug = false              # the debug log: what was said, each hands-free decision and
+                           # their audio, in debug.log and debug-audio/ (capped at 20 MB
+                           # and the newest 100 clips); Settings' Debug log page

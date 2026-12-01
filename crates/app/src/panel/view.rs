@@ -189,6 +189,8 @@ pub struct Ui {
     pub form_error: Option<(String, String)>,
     /// What Settings' Check for updates said (updates.rs).
     pub updates: super::updates::Updates,
+    /// Settings' Debug log: `[log] debug`.
+    pub debug_log: bool,
     /// A hotkey field recording (form_keys.rs), and whether a key was refused.
     pub recording: Option<(super::form::Target, bool)>,
     /// None while the copy is still out.

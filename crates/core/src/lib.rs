@@ -3,6 +3,10 @@
 //! the platform through the seams in [`platform`].
 #![forbid(unsafe_code)]
 
+/// The log target of lines that quote what was said (shared's logging.rs
+/// writes them only to the debug log, only while `[log] debug` is on).
+pub const SAID: &str = "said";
+
 pub mod beam;
 pub mod beam_sound;
 pub mod config;

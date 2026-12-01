@@ -294,6 +294,59 @@ pub fn settings_about_names_the_build_and_credits(proxy: &LaunchProxy) {
     assert!(check.is_some(), "the update button");
 }
 
+/// Settings' Debug log: a page of its own next to About, the log itself on
+/// it to scroll, and where the audio clips go; off, it says how to start it.
+pub fn settings_debug_log_shows_the_log(proxy: &LaunchProxy) {
+    let panel = panel(proxy, "debuglog", &[]);
+    let log = std::path::Path::new(&panel.data_dir()).join("debug.log");
+    std::fs::write(&log, "[2026-12-01T10:00:00] utterance: \"Blitz edit\"\n")
+        .expect("the made-up debug log");
+    panel.show_settings(true);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    press_label(&mut t, "Debug log");
+    settle(&mut t);
+    shot(&mut t, "settings-debug-log");
+    assert!(
+        paragraph_with(&t, "utterance: \"Blitz edit\"").is_some(),
+        "the log, shown"
+    );
+    let off = t.find(|_, e| Label::try_downcast(e).filter(|l| l.text.starts_with("Off. On,")));
+    assert!(off.is_some(), "off, and what on does");
+    let delete = t.find(|_, e| Label::try_downcast(e).filter(|l| l.text.as_ref() == "Delete"));
+    assert!(delete.is_some(), "Delete");
+    assert!(
+        paragraph_with(&t, "debug-audio").is_some(),
+        "where the audio clips go"
+    );
+    // the switch: the editor's copy follows, or the form's next autosave undoes it
+    panel.set_debug_log(true);
+    let on = || panel.ui().config.text.text.contains("debug = true");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !on() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        on(),
+        "the editor's config.toml has the switch's debug = true"
+    );
+    // unsaved edits in the editor: kept, and the key changed in them too
+    let edited = format!("{}\n# mine\n", panel.ui().config.text.text);
+    panel.edit_config(edited);
+    panel.set_debug_log(false);
+    let off = || {
+        let text = panel.ui().config.text.text;
+        text.contains("debug = false") && text.contains("# mine")
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !off() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(off(), "the unsaved edit kept, with debug = false");
+}
+
 /// A drag in a chat, then a scroll with the button still down and the
 /// pointer still (a trackpad scroll moves no pointer): the selection reaches
 /// the text now under the pointer, not where it was before the scroll.

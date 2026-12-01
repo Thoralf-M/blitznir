@@ -5,6 +5,7 @@
 
 use super::{Driver, Hands, Msg};
 use blitznir_core::{
+    SAID,
     platform::Focus,
     wake::{self, CANCEL, CONFIRM, fix_instruction, is_command, ours_in},
 };
@@ -163,8 +164,10 @@ impl Driver {
                 .text_before_caret(&self.platform.focused_app());
             field.is_some_and(|t| !t.trim().is_empty())
         };
-        let edit = || fix_instruction(text, &w.fix_in_dictation()).filter(|_| says());
-        let Some(rest) = edit() else {
+        let found = fix_instruction(text, &w.fix_in_dictation());
+        let says = found.is_some() && says();
+        log::debug!(target: SAID, "edit phrase in {text:?}: {found:?}, the field says its text: {says}");
+        let Some(rest) = found.filter(|_| says) else {
             return false;
         };
         if self.fixing.asked.is_some_and(|t| t.elapsed() < SAME) {
@@ -286,6 +289,7 @@ impl Driver {
             }
             last = now;
         }
+        log::debug!(target: SAID, "field of {to:?}: {last:?}");
         match last {
             None => Err("This field does not say what is before the caret (or text is selected)."),
             Some(t) if t.trim().is_empty() => Err("Nothing in this field to fix."),
@@ -349,6 +353,7 @@ impl Driver {
         }
         // what follows it, into the box's field as it is said
         if self.fixing.said != said {
+            log::debug!(target: SAID, "live instruction: {said:?}");
             app(Fix::Heard(said.clone()));
             self.fixing.said = said;
         }

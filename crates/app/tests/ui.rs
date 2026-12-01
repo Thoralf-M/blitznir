@@ -69,7 +69,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 107] = tests![
+const TESTS: [Test; 108] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -122,6 +122,7 @@ const TESTS: [Test; 107] = tests![
     record::the_sidebar_keeps_the_chats_and_folds_lists,
     record::the_chats_heading_stays_in_a_short_full_window,
     record::settings_about_names_the_build_and_credits,
+    record::settings_debug_log_shows_the_log,
     suggest::a_tall_image_gets_a_narrow_thumbnail,
     suggest::translate_with_nothing_selected_translates_the_field,
     quick::a_quick_translation_on_a_page_shows_the_box,

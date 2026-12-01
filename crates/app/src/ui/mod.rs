@@ -11,6 +11,7 @@ mod chat_menu;
 mod chat_title;
 mod composer;
 mod countdown;
+mod debug_log;
 mod dictation;
 mod find;
 mod find_traces;
@@ -349,7 +350,7 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
         .child(center)
         .maybe_child(strip)
         .maybe_child(composer);
-    let form_open = u.settings && u.form && !*nav.about.read();
+    let form_open = u.settings && u.form && nav.aside.read().is_none();
     let sides = splitter::side(side, (u.side_width, u.settings), drag, width < NARROW);
     // behind the divider too: from the sidebar's edge, the window's when folded
     let left = splitter::bar_width(side, u.side_width, drag);

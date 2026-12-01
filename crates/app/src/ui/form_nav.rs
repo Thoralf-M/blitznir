@@ -58,8 +58,8 @@ pub struct FormNav {
     /// the field made next focuses itself ([`use_find_focus`]).
     pub search_id: AccessibilityId,
     pub find: State<bool>,
-    /// About is shown in the form's place.
-    pub about: State<bool>,
+    /// About or the debug log shown in the form's place; None: the form.
+    pub aside: State<Option<Aside>>,
     /// config.toml's editor and its scroll, for the search there.
     pub editor: State<CodeEditorData>,
     pub text_scroll: ScrollController,
@@ -78,7 +78,7 @@ pub fn use_form_nav(editor: State<CodeEditorData>) -> FormNav {
     let search_id = use_a11y();
     let find = use_state(|| false);
     let query = use_state(String::new);
-    let about = use_state(|| false);
+    let aside = use_state(|| None);
     use_provide_context(|| FormNav {
         scroll,
         page,
@@ -86,7 +86,7 @@ pub fn use_form_nav(editor: State<CodeEditorData>) -> FormNav {
         query,
         search_id,
         find,
-        about,
+        aside,
         editor,
         text_scroll,
         found,
@@ -110,11 +110,11 @@ pub fn use_find_focus(nav: &FormNav) {
 }
 
 impl FormNav {
-    /// Show page `i` from its top (from About or a search too).
+    /// Show page `i` from its top (from About, the Debug log or a search too).
     pub fn go(&self, i: usize) {
-        let (mut about, mut page, mut advanced) = (self.about, self.page, self.advanced);
+        let (mut aside, mut page, mut advanced) = (self.aside, self.page, self.advanced);
         let (mut query, mut scroll) = (self.query, self.scroll);
-        about.set_if_modified(false);
+        aside.set_if_modified(None);
         query.set_if_modified(String::new());
         if *page.peek() != i {
             advanced.set(false);
@@ -151,25 +151,32 @@ fn entry(p: &Palette, nav: &FormNav, i: usize, title: &'static str, here: bool) 
     pressable(row, move |_| nav.go(i)).key(i).into_element()
 }
 
-/// About, set apart from the pages by a rule when there are any above it:
-/// not a setting.
+/// Pages in the form's place, not settings: About and the debug log.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Aside {
+    About,
+    Debug,
+}
+
+/// About and Debug log, set apart from the pages by a rule when there are
+/// any above them: not settings.
 fn about_entry(p: &Palette, nav: &FormNav, apart: bool) -> Vec<Element> {
-    let mut about = nav.about;
-    let row = button(p, if about() { Look::Quiet } else { Look::Tool })
-        .width(Size::fill())
-        .padding((5.0, 6.0))
-        .child(marked(p, about(), "About"));
+    let row = |to: Aside, title: &'static str| -> Element {
+        let mut aside = nav.aside;
+        let here = aside() == Some(to);
+        let row = button(p, if here { Look::Quiet } else { Look::Tool })
+            .width(Size::fill())
+            .padding((5.0, 6.0))
+            .child(marked(p, here, title));
+        pressable(row, move |_| aside.set(Some(to))).into()
+    };
     let rule = rect()
         .width(Size::fill())
         .height(Size::px(1.0))
         .margin((10.0, 0.0, 8.0, 0.0))
         .background(p.line);
-    let row = pressable(row, move |_| about.set(true)).into();
-    if apart {
-        vec![rule.into(), row]
-    } else {
-        vec![row]
-    }
+    let rows = [row(Aside::About, "About"), row(Aside::Debug, "Debug log")];
+    apart.then(|| rule.into()).into_iter().chain(rows).collect()
 }
 
 impl FormNav {
@@ -190,7 +197,7 @@ impl FormNav {
 /// match in config.toml, Return the next there; Esc empties it.
 fn search(nav: &FormNav) -> Element {
     use_find_focus(nav);
-    let (mut query, mut scroll, mut about) = (nav.query, nav.scroll, nav.about);
+    let (mut query, mut scroll, mut aside) = (nav.query, nav.scroll, nav.aside);
     let ui = use_consume::<State<Ui>>();
     let last = use_hook(|| Rc::new(RefCell::new((String::new(), true))));
     let finder = nav.clone();
@@ -200,7 +207,7 @@ fn search(nav: &FormNav) -> Element {
         let now = (query.read().clone(), ui.read().form);
         if *last.borrow() != now {
             *last.borrow_mut() = now.clone();
-            about.set_if_modified(false); // a search is of the settings
+            aside.set_if_modified(None); // a search is of the settings
             if now.1 {
                 scroll.scroll_to_y(0);
             } else {
@@ -285,20 +292,23 @@ fn use_page_wheel(
             return;
         }
         wheel.set((0.0, Instant::now()));
-        let last = titles().len(); // About
-        let now = if *turn.about.peek() {
-            last
-        } else {
-            *turn.page.peek()
+        // the pages, then About, then the debug log
+        let about = titles().len();
+        let now = match *turn.aside.peek() {
+            Some(Aside::About) => about,
+            Some(Aside::Debug) => about + 1,
+            None => *turn.page.peek(),
         };
         let to = if sum > 0.0 {
-            (now + 1).min(last)
+            (now + 1).min(about + 1)
         } else {
             now.saturating_sub(1)
         };
-        if to == last {
-            let mut about = turn.about;
-            about.set_if_modified(true);
+        let mut aside = turn.aside;
+        if to == about {
+            aside.set_if_modified(Some(Aside::About));
+        } else if to == about + 1 {
+            aside.set_if_modified(Some(Aside::Debug));
         } else if to != now {
             turn.go(to);
         }
@@ -333,7 +343,7 @@ impl Component for FormIndex {
         let p = use_palette();
         let nav = use_consume::<FormNav>();
         let searching = !nav.query.read().trim().is_empty();
-        let here = (!*nav.about.read() && !searching).then(|| *nav.page.read());
+        let here = (nav.aside.read().is_none() && !searching).then(|| *nav.page.read());
         let form = use_consume::<State<Ui>>().read().form;
         // config.toml has no sections: the search finds in it instead
         let shown = if form {

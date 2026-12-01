@@ -14,6 +14,7 @@ use crate::{
     wake::{self, Ear, Heard},
 };
 use blitznir_core::{
+    SAID,
     config::{Config, Paths, Wake},
     dictation::Phase,
     platform::Platform,
@@ -60,7 +61,7 @@ impl Hands {
         cfg: &Config,
         platform: Arc<dyn Platform>,
         dictator: Arc<Dictator>,
-        source: Source,
+        (source, debug): (Source, crate::logging::DebugLog),
         flash: impl Fn(&'static str) + Send + 'static,
         order: impl Fn(Order) -> bool + Send + 'static,
     ) -> std::io::Result<Arc<Hands>> {
@@ -85,6 +86,7 @@ impl Hands {
             cut: None,
             then: None,
             fixing: fix::Fixing::default(),
+            debug,
         };
         // its first download must not hold up the caller (the app's start)
         let _ = tx.send(Msg::Config(Box::new(cfg.clone())));
@@ -152,6 +154,8 @@ struct Driver {
     then: Option<After>,
     /// `[wake] fix`: the app's side, what was typed, an instruction heard.
     fixing: fix::Fixing,
+    /// Saves what the ear heard while the debug log runs.
+    debug: crate::logging::DebugLog,
 }
 
 impl Driver {
@@ -159,9 +163,13 @@ impl Driver {
         let now = Instant::now();
         let act = match msg {
             Msg::Heard(Heard::Hit(kind @ Kind::Wake, clip, _)) if !self.confirmed(kind, &clip) => {
+                let wav = self.debug.clip("rejected", &clip);
+                log::debug!(target: SAID, "spotter: {kind:?} not confirmed ({wav:?})");
                 None
             }
-            Msg::Heard(Heard::Hit(kind, _, feed)) => {
+            Msg::Heard(Heard::Hit(kind, clip, feed)) => {
+                let wav = self.debug.clip("hit", &clip);
+                log::debug!(target: SAID, "spotter: {kind:?} ({wav:?})");
                 self.feed = feed;
                 self.heard.clear(); // its feed starts 0.8 s before the hit, not at the phrase
                 self.listener.hit(kind, now)
@@ -248,9 +256,12 @@ impl Driver {
         if edit_only {
             let edits = w.fix_in_dictation();
             let head = &clip[..clip.len().min(crate::wake::CLIP * 3 / 2)];
-            let opens = !edits.is_empty()
-                && (self.dictator.transcribe(head))
-                    .is_some_and(|h| blitznir_core::wake::fix_instruction(&h, &edits).is_some());
+            let head = (!edits.is_empty())
+                .then(|| self.dictator.transcribe(head))
+                .flatten();
+            log::debug!(target: SAID, "long utterance, its start: {head:?}");
+            let opens =
+                head.is_some_and(|h| blitznir_core::wake::fix_instruction(&h, &edits).is_some());
             if !opens {
                 return None;
             }
@@ -260,6 +271,8 @@ impl Driver {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };
+        let wav = self.debug.clip("utterance", clip);
+        log::debug!(target: SAID, "utterance (whole {whole}, armed {armed}): {text:?} ({wav:?})");
         use blitznir_core::wake::{command_like, is_command, said};
         if self.fix(&text, whole, &mut feed) {
             if std::mem::take(&mut self.fixing.dictate) {

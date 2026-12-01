@@ -4,6 +4,7 @@
 
 mod actions;
 mod capture;
+mod debug_log;
 pub mod form;
 mod linux;
 mod paths;
@@ -17,6 +18,7 @@ use crate::{
 };
 pub use actions::{Button, Prompts};
 pub use capture::Capture;
+pub use debug_log::Log;
 pub use linux::Linux;
 pub use paths::{DATA_DIR_NAME, Paths};
 use serde::Deserialize;
@@ -54,6 +56,8 @@ pub struct Config {
     pub linux: Linux,
     #[serde(default)]
     pub wake: Wake,
+    #[serde(default)]
+    pub log: Log,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

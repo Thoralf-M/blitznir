@@ -167,8 +167,10 @@ impl Panel {
 
     /// The gear, Cmd+, and Back: the editor stands in for the band and composer.
     pub fn show_settings(&self, on: bool) {
+        let debug_log = self.cfg().log.debug;
         let mut v = lock(&self.view);
         v.ui.settings = on;
+        v.ui.debug_log = debug_log;
         v.ui.status.clear();
         if on {
             self.load_config(&mut v.ui.config);
@@ -192,7 +194,7 @@ impl Panel {
         }
     }
 
-    fn config_get(&self) -> Result<String, String> {
+    pub(super) fn config_get(&self) -> Result<String, String> {
         match std::fs::read_to_string(self.paths.config()) {
             Ok(text) => Ok(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DEFAULT_TOML.into()),
@@ -233,6 +235,7 @@ impl Panel {
             if saved {
                 ui.config.dirty = false;
                 ui.set_buttons(&lock(&self.cfg));
+                ui.debug_log = lock(&self.cfg).log.debug; // the form's or the text's
             }
         });
         if saved {
@@ -289,7 +292,7 @@ impl Panel {
 
     /// Write `text` to config.toml and make it the config, `cfg` being the
     /// config's lock, held: one write at a time, the file and the memory alike.
-    fn config_swap(&self, cfg: &mut Config, text: &str) -> Result<String, String> {
+    pub(super) fn config_swap(&self, cfg: &mut Config, text: &str) -> Result<String, String> {
         if text.trim().is_empty() {
             return Err("config.toml would be empty: nothing saved".into());
         }

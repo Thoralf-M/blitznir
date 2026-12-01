@@ -6,6 +6,7 @@
 mod attach;
 mod beam_sound;
 mod chat;
+mod debug;
 mod dictation;
 mod edit;
 mod fix;
@@ -354,6 +355,7 @@ impl Panel {
         let opened = ui.opened;
         if mode == Mode::Settings {
             self.load_config(&mut v.ui.config);
+            v.ui.debug_log = cfg.log.debug;
         }
         self.sync_chat(&mut v);
         drop(v);

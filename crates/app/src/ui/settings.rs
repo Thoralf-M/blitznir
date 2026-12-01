@@ -2,9 +2,10 @@
 //! code editor, highlighted by the TOML grammar: two views of one text, so
 //! a whole config can be pasted in. Save validates (nothing is written if
 //! it does not parse); Reset to defaults and Ask model only fill the editor.
-//! The sidebar's About shows ui/about.rs in their place, with only Back.
+//! The sidebar's About and Debug log show their page in their place, with only Back.
 
 use super::{
+    form_nav::Aside,
     keys::field_keys,
     primary::Primary,
     select::Selectable,
@@ -183,10 +184,10 @@ fn ask_field(panel: &Arc<Panel>, ask: State<String>, width: State<f32>) -> Rect 
         )
 }
 
-/// Form | Text, and what both edit; under About neither is on, and a press
-/// leaves it.
-fn tabs(p: &Palette, panel: &Arc<Panel>, form: bool, mut about: State<bool>) -> Rect {
-    let form = (!about()).then_some(form);
+/// Form | Text, and what both edit; under About or the debug log neither
+/// is on, and a press leaves it.
+fn tabs(p: &Palette, panel: &Arc<Panel>, form: bool, mut aside: State<Option<Aside>>) -> Rect {
+    let form = aside().is_none().then_some(form);
     let tab = |on: Option<bool>, text: &str, to: bool| {
         let (panel, on) = (panel.clone(), on == Some(true));
         pressable(
@@ -194,7 +195,7 @@ fn tabs(p: &Palette, panel: &Arc<Panel>, form: bool, mut about: State<bool>) -> 
                 .padding((2.0, 12.0))
                 .child(label().text(text.to_string()).font_weight(weight(on))),
             move |_| {
-                about.set_if_modified(false);
+                aside.set_if_modified(None);
                 panel.show_form(to);
             },
         )
@@ -233,15 +234,19 @@ impl Component for Settings {
         let ui = ui.read();
         let width = use_state(|| 600.0);
         let nav = use_consume::<super::form_nav::FormNav>();
-        if *nav.about.read() {
+        if let Some(aside) = *nav.aside.read() {
+            let page = match aside {
+                Aside::About => about(&p, &panel, &ui).into_element(),
+                Aside::Debug => super::debug_log::DebugLog { on: ui.debug_log }.into_element(),
+            };
             return rect()
                 .width(Size::fill())
                 .height(Size::flex(1.0))
                 .padding((12.0, 16.0, 0.0, 16.0))
                 .spacing(8.0)
                 .content(Content::flex())
-                .child(tabs(&p, &panel, ui.form, nav.about))
-                .child(about(&p, &panel, &ui))
+                .child(tabs(&p, &panel, ui.form, nav.aside))
+                .child(page)
                 .child(back(&p, &panel));
         }
         let editor = CodeEditor::new(self.editor, self.id)
@@ -258,7 +263,7 @@ impl Component for Settings {
             .padding((12.0, 16.0, 0.0, 16.0))
             .spacing(8.0)
             .content(Content::flex())
-            .child(tabs(&p, &panel, ui.form, nav.about))
+            .child(tabs(&p, &panel, ui.form, nav.aside))
             .maybe_child(ui.form.then_some(super::form::Form))
             .maybe_child((!ui.form).then(|| {
                 rect()

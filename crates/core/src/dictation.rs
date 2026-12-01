@@ -308,6 +308,7 @@ impl Session<'_> {
 
     fn finish(&mut self, heard: String) -> String {
         let heard = self.unhead(&heard);
+        log::debug!(target: crate::SAID, "final pass: heard {heard:?}, on screen {:?}", self.typer.typed);
         // The final pass corrects content; it never takes words away. If the
         // last decode (often mostly trailing silence) came back shorter than
         // what is on screen, the typed words stay, and the history gets them.
@@ -333,6 +334,8 @@ impl Session<'_> {
             false => text,
         };
         let text = self.aside(text);
+        let aside = crate::lock(&self.opts.aside).clone();
+        log::debug!(target: crate::SAID, "final pass: text {text:?}, instruction {aside:?}");
         let text = match crate::wake::leftover_command(&text, &self.opts.commands) {
             Some((kept, command)) => {
                 log::info!("final pass: a command left at the end came off: {command:?}");
