@@ -160,7 +160,7 @@ pub(super) fn section(
             );
         pressable(
             button(p, Look::Tool).padding((4.0, 6.0)).child(inner),
-            move |_| advanced.set(!open),
+            move |_| advanced.toggle(),
         )
     });
     rect()

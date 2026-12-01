@@ -49,8 +49,7 @@ fn radio(
                 .fill(if on { p.mark } else { p.muted })
                 .width(1.5),
         )
-        .main_align(Alignment::Center)
-        .cross_align(Alignment::Center)
+        .center()
         .maybe_child(on.then(|| {
             rect()
                 .width(Size::px(7.0))

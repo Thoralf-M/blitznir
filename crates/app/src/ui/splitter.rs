@@ -18,10 +18,6 @@ pub fn shown(raw: f32) -> f32 {
     raw.clamp(Saved::SIDE_MIN, Saved::SIDE_MAX)
 }
 
-/// The sidebar and its edge: as wide as `width`, or as the drag in
-/// progress; Settings' index (search, sections, About) while `settings`
-/// is open. Folded (not `open`), only the grip, and the sidebar while it is
-/// dragged out.
 /// How wide the sidebar is drawn: 0 while folded, unless dragged out.
 pub fn bar_width(open: bool, width: f32, drag: State<Option<f32>>) -> f32 {
     let dragged_out = drag().is_some_and(|raw| raw >= FOLD_BELOW);
@@ -32,6 +28,10 @@ pub fn bar_width(open: bool, width: f32, drag: State<Option<f32>>) -> f32 {
     }
 }
 
+/// The sidebar and its edge: as wide as `width`, or as the drag in
+/// progress; Settings' index (search, sections, About) while `settings`
+/// is open. Folded (not `open`), only the grip, and the sidebar while it is
+/// dragged out.
 pub fn side(
     open: bool,
     (width, settings): (f32, bool),

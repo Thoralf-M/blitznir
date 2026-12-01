@@ -177,8 +177,7 @@ fn pick(p: &Palette, panel: Arc<Panel>) -> Element {
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
-        .main_align(Alignment::Center)
-        .cross_align(Alignment::Center)
+        .center()
         .child(pressable(b, move |_| panel.translate_picked()))
         .into_element()
 }

@@ -3,8 +3,7 @@
 //! window; this one is placed in window coordinates, shifted in from the
 //! right and left edges, flipped above or below where it would cross the
 //! bottom or top, and wrapped at [`WRAP`] when one line is wider than the window.
-//! All in logical pixels: the window's size is [`super::window_size`], not
-//! Freya's `root_size`, which is in physical pixels.
+//! All in logical pixels, as [`super::window_size`] and layout are.
 
 use freya::prelude::*;
 use std::time::Duration;
