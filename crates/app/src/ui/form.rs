@@ -55,10 +55,13 @@ pub(super) struct Edit {
 fn volume(p: &Palette, panel: &Arc<Panel>, target: Target, value: &str) -> Element {
     let set = panel.clone();
     let now = value.trim().parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0);
-    // the slider reports every pointer move of a drag, mostly the same step
+    // the slider reports every pointer move of a drag, mostly the same step;
+    // against the last one sent, as several moves can come before a render
+    let mut sent = now.round();
     let moved = move |v: f64| {
-        if v.round() != now.round() {
-            set.form_set(target, format!("{}", v.round() as u8));
+        if v.round() != sent {
+            sent = v.round();
+            set.form_set(target, format!("{}", sent as u8));
         }
     };
     let shown = if now == 0.0 {
