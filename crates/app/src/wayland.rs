@@ -229,6 +229,10 @@ impl Platform for Wayland {
         self.inner.send(f)
     }
 
+    fn select_all(&self, f: &Focus) -> Result<bool> {
+        self.inner.select_all(f)
+    }
+
     fn show_quietly(&self) {
         self.inner.show_quietly();
     }
