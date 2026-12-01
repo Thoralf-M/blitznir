@@ -348,6 +348,7 @@ impl Session<'_> {
             true => text,
             false => crate::textproc::without_end_period(&text).to_string(),
         };
+        log::debug!(target: crate::SAID, "final pass: final text {text:?}");
         self.keep(&text);
         if self.opts.auto_copy
             && !text.is_empty()
