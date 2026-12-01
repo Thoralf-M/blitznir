@@ -328,10 +328,11 @@ async fn models_come_sorted_without_drafters() {
         ["llama3", "phi4"]
     );
     let listed = Endpoint {
-        models: vec!["mine".into()],
+        models: vec!["mine".into(), "z".into(), "mine".into()],
         ..m.ep.clone()
     };
-    assert_eq!(client.models(&listed, &hide).await.unwrap(), ["mine"]); // no request
+    // as written, each once; no request
+    assert_eq!(client.models(&listed, &hide).await.unwrap(), ["mine", "z"]);
     m.server.join().unwrap();
     assert!(
         m.requests.lock().unwrap()[0]

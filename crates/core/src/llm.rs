@@ -115,11 +115,15 @@ impl Client {
         }
     }
 
-    /// The chat models an endpoint offers: its `models` list as written, or
-    /// the server's list without drafters and helpers.
+    /// The chat models an endpoint offers: its `models` list as written (a
+    /// name written twice once: the picker keys its rows by model), or the
+    /// server's list without drafters and helpers.
     pub async fn models(&self, ep: &Endpoint, hide: &Regex) -> Result<Vec<String>> {
         if !ep.models.is_empty() {
-            return Ok(ep.models.clone());
+            let mut seen = std::collections::HashSet::new();
+            let mut names = ep.models.clone();
+            names.retain(|n| seen.insert(n.clone()));
+            return Ok(names);
         }
         let mut names = self.fetch_models(ep).await?;
         names.retain(|n| tasks::is_chat_model(hide, n));
