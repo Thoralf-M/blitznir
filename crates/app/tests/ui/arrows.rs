@@ -120,7 +120,7 @@ pub fn the_arrows_step_through_the_chats(proxy: &LaunchProxy) {
 
 /// Tab onto the first chat row, nothing open: Down opens the chat below
 /// it, then the next (the composer the first open brings keeps no key), and the list
-/// does not scroll. Freya 0.5.2 scrolled it a step a press and then back
+/// does not scroll. Freya 0.5.4 scrolls it a step a press and then back
 /// to the focused row (freya-rs/freya#2616).
 pub fn a_tab_focused_row_steps_too(proxy: &LaunchProxy) {
     let chats = chats();

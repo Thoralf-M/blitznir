@@ -33,14 +33,14 @@ dirs = "6"
 # `code-editor` = the Settings tab's editor, `engine` = Skia's paints and
 # paths for the lightning canvas; answers are core's markdown blocks as
 # SelectableText (ui/answer.rs), not freya's MarkdownViewer: that selects nothing
-freya = { version = "=0.5.2", features = ["tray", "code-editor", "engine"] }
+freya = { version = "=0.5.4", features = ["tray", "code-editor", "engine"] }
 # the tray's template icon; pasted and captured images downscaled to 1280 px;
 # already in Freya's tree
 image = { version = "0.25", default-features = false, features = ["png"] }
 # a key sent to the panel's window again (ui/typing.rs): its event types and
 # the loop's window event; both in Freya's tree, pinned with it
-freya-core = "=0.5.2"
-freya-winit = "=0.5.2"
+freya-core = "=0.5.4"
+freya-winit = "=0.5.4"
 log.workspace = true
 # the lightning's thunder and rain, rendered per strike (panel/sound.rs)
 thunder-synth.workspace = true
@@ -63,4 +63,4 @@ workspace = true
 
 [dev-dependencies]
 # headless rendering and input for tests/ui.rs, the same version as freya
-freya-testing = "=0.5.2"
+freya-testing = "=0.5.4"

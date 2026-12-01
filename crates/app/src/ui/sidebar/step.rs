@@ -9,9 +9,9 @@
 //! have a holder of the key focus, which it takes after a press on one of
 //! its rows (or Tab on one) and as a step opens one, so the next arrow goes
 //! on from there; a field keeps its own arrows. No ScrollView here scrolls
-//! by an arrow: with a row focused, Freya 0.5.2 both scrolled it a fifth
+//! by an arrow: with a row focused, Freya 0.5.4 both scrolls it a fifth
 //! of the view and, for the arrow's focus request that moved nothing,
-//! scrolled the row back into view at the top (fixed upstream in
+//! scrolls the row back into view at the top (fixed upstream in
 //! freya-rs/freya#2616). A key that writes goes to the composer
 //! (ui/typing.rs); the rest keep their meaning.
 
