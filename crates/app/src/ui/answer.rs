@@ -227,6 +227,9 @@ pub struct Line {
 pub struct Selection {
     pub(super) geos: Geos,
     pub(super) pieces: Rc<RefCell<Vec<Piece>>>,
+    /// Each piece's length in UTF-16, counted once as the pieces are set:
+    /// every body and every hit of a drag needs them all.
+    lens: Rc<RefCell<Vec<usize>>>,
     pub(super) sel: State<Option<(Point, Point)>>,
     dragging: State<bool>,
     /// Where the pointer was last seen during a drag, in the window.
@@ -240,11 +243,13 @@ pub fn use_selection() -> Selection {
     let dragging = use_state(|| false);
     let geos: Geos = use_hook(Geos::default);
     let pieces = use_hook(|| Rc::new(RefCell::new(Vec::new())));
+    let lens = use_hook(|| Rc::new(RefCell::new(Vec::new())));
     let pointer = use_hook(Rc::default);
     let held = use_hook(Rc::default);
     let s = Selection {
         geos,
         pieces,
+        lens,
         sel,
         dragging,
         pointer,
@@ -259,6 +264,7 @@ impl Selection {
         self.geos
             .borrow_mut()
             .resize_with(pieces.len(), Geo::default);
+        *self.lens.borrow_mut() = pieces.iter().map(|p| len16(&p.text)).collect();
         *self.pieces.borrow_mut() = pieces;
     }
 
@@ -285,16 +291,8 @@ impl Selection {
         out
     }
 
-    fn lens(&self) -> Vec<usize> {
-        self.pieces
-            .borrow()
-            .iter()
-            .map(|p| len16(&p.text))
-            .collect()
-    }
-
     fn hit(&self, at: CursorPoint) -> Point {
-        hit(&self.geos.borrow(), &self.lens(), at)
+        hit(&self.geos.borrow(), &self.lens.borrow(), at)
     }
 
     /// A press starts a drag; a second quick one there selects the word
@@ -377,7 +375,7 @@ impl Component for Body {
         let panel = use_consume::<Arc<Panel>>();
         let s = use_consume::<Selection>();
         let (found, now) = use_consume::<super::chat_find::ChatFind>().found(&s);
-        let lens = s.lens();
+        let lens = s.lens.borrow().clone();
         let build = Pieces {
             p: &p,
             panel: &panel,
