@@ -23,14 +23,19 @@ pub enum Reply {
 /// changes the edit. The speech detector hands over the instruction's
 /// speech again ("…Blitz edit. Delete everything. Blitz Send. Confirm."):
 /// only what came after its send counts.
-pub fn box_reply(text: &str, send: &str, stop: &str, edits: &str) -> Reply {
-    let tail = match find_fix(text, edits) {
-        Some((_, instruction)) => match after_command(&instruction, send) {
-            Some(after) => after,
-            None => return Reply::Echo,
-        },
+pub fn box_reply(text: &str, (send, stop, edits): (&str, &str, &str), asked: &str) -> Reply {
+    let fix = find_fix(text, edits);
+    // the edit phrase said again: the instruction's own speech, re-heard
+    // (maybe written another way: "into" for "to"), never a new change
+    let echo = fix.is_some();
+    let tail = match fix {
+        Some((_, instruction)) => after_command(&instruction, send).unwrap_or(instruction),
         None => text.to_string(),
     };
+    // the instruction asked, heard again at the start ("Translate to English.
+    // Confirm. Confirm."): what follows it is the answer; an instruction its
+    // pause ended has no send to count from
+    let tail = past_asked(&tail, asked);
     // each phrase on its own: (it, a yes, a bare word)
     let phrases: Vec<(&str, bool, bool)> = [
         (CONFIRM, true),
@@ -54,9 +59,31 @@ pub fn box_reply(text: &str, send: &str, stop: &str, edits: &str) -> Reply {
     match last {
         Some((_, yes, _)) => Reply::Answer(yes),
         None if misheard => Reply::Answer(true),
-        None if alone => Reply::Echo,
+        None if alone || echo => Reply::Echo,
         None => Reply::Words,
     }
+}
+
+/// `text` without the start of `asked` it opens with, word by word in
+/// order, at least two words of it (all of a one-word instruction): any
+/// word of it alone took "Confirm." for the instruction "…asking Anna to
+/// confirm" and "Blitz" for "Write Blitz in capitals".
+fn past_asked(text: &str, asked: &str) -> String {
+    let key = |w: &str| -> String {
+        w.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let known: Vec<String> = asked.split_whitespace().map(key).collect();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let same = words
+        .iter()
+        .zip(&known)
+        .take_while(|(w, k)| key(w) == **k)
+        .count();
+    let skip = if same >= known.len().min(2) { same } else { 0 };
+    words[skip..].join(" ")
 }
 
 #[cfg(test)]
@@ -66,6 +93,8 @@ mod tests {
     const SEND: &str = "blitz send, blitz end"; // the default
     const STOP: &str = "blitz stop";
     const EDITS: &str = "blitz edit, blitz fix";
+    /// The instruction the box shows the edit of.
+    const ASKED: &str = "delete everything";
 
     #[test]
     fn a_send_or_confirm_anywhere_applies_the_preview() {
@@ -79,24 +108,72 @@ mod tests {
             "Das ist immer noch nicht so gut erkannt. Blitz edit. Delete everything. Blitz Send. Confirm.",
             "mind test blitz edit delete everything blitz send blitz send blitz send",
         ] {
-            assert_eq!(box_reply(t, SEND, STOP, EDITS), Reply::Answer(true), "{t}");
+            assert_eq!(
+                box_reply(t, (SEND, STOP, EDITS), ASKED),
+                Reply::Answer(true),
+                "{t}"
+            );
         }
         assert_eq!(
-            box_reply("Blitz send. Cancel.", SEND, STOP, EDITS),
+            box_reply("Blitz send. Cancel.", (SEND, STOP, EDITS), ASKED),
             Reply::Answer(false)
         );
         assert_eq!(
-            box_reply("Blitz stop.", SEND, STOP, EDITS),
+            box_reply("Blitz stop.", (SEND, STOP, EDITS), ASKED),
             Reply::Answer(false)
         );
     }
 
     #[test]
+    fn a_command_is_one_whatever_words_the_instruction_has() {
+        let reply = |t, asked| box_reply(t, (SEND, STOP, EDITS), asked);
+        assert_eq!(
+            reply("Confirm.", "Add a line asking Anna to confirm."),
+            Reply::Answer(true)
+        );
+        assert_eq!(
+            reply("Cancel.", "Remove the cancel part."),
+            Reply::Answer(false)
+        );
+        assert_eq!(
+            reply("Blitz send.", "Write Blitz in capitals."),
+            Reply::Answer(true)
+        );
+        assert_eq!(
+            reply("Blitz stop.", "Write Blitz in capitals."),
+            Reply::Answer(false)
+        );
+    }
+
+    #[test]
+    fn an_instruction_its_pause_ended_heard_again_with_a_confirm_applies() {
+        // as the speech detector handed them over, the box up for "translate to English"
+        let asked = "translate to English.";
+        for t in [
+            "Hey Blitz, das ist ein Test. Blitz Edit. Translate to English. Confirm.",
+            "Translate to English. Confirm. Confirm. Confirm. Confirm.",
+        ] {
+            assert_eq!(
+                box_reply(t, (SEND, STOP, EDITS), asked),
+                Reply::Answer(true),
+                "{t}"
+            );
+        }
+        let again = "Hey Blitz, das ist ein Test. Blitz Edit. Translate to English.";
+        assert_eq!(box_reply(again, (SEND, STOP, EDITS), asked), Reply::Echo);
+        // re-heard written another way: the phrase says it is the old speech
+        let other = "Test. Blitz edit. Translate into English.";
+        assert_eq!(box_reply(other, (SEND, STOP, EDITS), asked), Reply::Echo);
+        let more = "Translate to English and make it shorter.";
+        assert_eq!(box_reply(more, (SEND, STOP, EDITS), asked), Reply::Words);
+    }
+
+    #[test]
     fn the_instruction_heard_again_is_nothing_and_new_words_change_it() {
         let echo = "Das ist ein Test. Blitz edit. Delete everything. Blitz Send.";
-        assert_eq!(box_reply(echo, SEND, STOP, EDITS), Reply::Echo);
+        assert_eq!(box_reply(echo, (SEND, STOP, EDITS), ASKED), Reply::Echo);
         assert_eq!(
-            box_reply("Blitz edit, delete everything", SEND, STOP, EDITS),
+            box_reply("Blitz edit, delete everything", (SEND, STOP, EDITS), ASKED),
             Reply::Echo
         );
         // a bare "cancel" or "confirm" in a change is a word of it
@@ -107,17 +184,17 @@ mod tests {
             "Add a line asking Anna to confirm.",
         ] {
             assert_eq!(
-                box_reply(change, SEND, STOP, EDITS),
+                box_reply(change, (SEND, STOP, EDITS), ASKED),
                 Reply::Words,
                 "{change}"
             );
         }
         assert_eq!(
-            box_reply("Cancel.", SEND, STOP, EDITS),
+            box_reply("Cancel.", (SEND, STOP, EDITS), ASKED),
             Reply::Answer(false)
         );
         assert_eq!(
-            box_reply("Confirm.", SEND, STOP, EDITS),
+            box_reply("Confirm.", (SEND, STOP, EDITS), ASKED),
             Reply::Answer(true)
         );
         // a send run together before the confirm, the instruction heard again
@@ -125,7 +202,11 @@ mod tests {
             "Delete everything. Blitz edit. Delete everything. Blitzsend. Confirm.",
             "Blitz edit. Shorter. Blitzend. Confirm.",
         ] {
-            assert_eq!(box_reply(t, SEND, STOP, EDITS), Reply::Answer(true), "{t}");
+            assert_eq!(
+                box_reply(t, (SEND, STOP, EDITS), ASKED),
+                Reply::Answer(true),
+                "{t}"
+            );
         }
     }
 }

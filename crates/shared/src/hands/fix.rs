@@ -171,7 +171,9 @@ impl Driver {
         }
         // the send phrase approves a preview (no Return: the edit is what goes);
         // with none showing it falls through and sends as ever
-        let reply = wake::box_reply(text, &w.send, &w.stop, &w.fix_in_dictation());
+        let edits = w.fix_in_dictation();
+        let asked = self.fixing.asked_words.borrow().clone();
+        let reply = wake::box_reply(text, (&w.send, &w.stop, &edits), &asked);
         if reply == wake::Reply::Echo && whole && app(Fix::Up) {
             log::info!("wake: the edit's own instruction heard again: nothing");
             return true;
