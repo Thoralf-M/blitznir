@@ -71,7 +71,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 110] = tests![
+const TESTS: [Test; 111] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -182,6 +182,7 @@ const TESTS: [Test; 110] = tests![
     fix::the_working_fix_box_waves_behind_its_note,
     fix::return_in_the_emptied_instruction_confirms_nothing,
     fix_voice::a_changed_edit_ends_after_its_time,
+    fix_voice::a_changed_nothing_box_says_it_still_listens,
 ];
 
 fn main() {

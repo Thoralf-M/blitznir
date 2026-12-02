@@ -140,9 +140,9 @@ pub fn app(panel: Arc<Panel>, preview: Preview) -> Element {
         .maybe_child(shows.then(|| text_well(&p, &preview)))
         .maybe_child(said)
         .maybe_child(status(&p, &preview, ends))
-        .maybe_child(asks.then_some(super::countdown::Live {
-            text: "Listening: say more to change it further",
-        }))
+        // still listening: a preview, or a note on an edit still open ("the
+        // model changed nothing"), where Retry alone hid that speech works
+        .maybe_child(live_line(asks, !preview.working && panel.fix_open()))
         // no text to show (a note why not): the room goes above the buttons
         .maybe_child((!shows).then(|| rect().height(Size::flex(1.0))))
         .child(buttons(
@@ -280,6 +280,16 @@ fn status(p: &Palette, preview: &Preview, ends: Option<(Duration, Instant)>) -> 
     })
 }
 
+/// The pulsing "listening" line: over a preview, or a note on an open edit.
+fn live_line(asks: bool, open: bool) -> Option<super::countdown::Live> {
+    let text = match (asks, open) {
+        (true, _) => "Listening: say more to change it further",
+        (false, true) => "Listening: say what to change instead",
+        (false, false) => return None,
+    };
+    Some(super::countdown::Live { text })
+}
+
 /// Confirm and Cancel (only Cancel while it works, Close for a note), and
 /// how else to answer.
 fn buttons(
@@ -330,7 +340,7 @@ fn buttons(
             "Finish: \u{201c}blitz send\u{201d} or Done \u{b7} close: \u{201c}blitz cancel\u{201d}"
         }
         (_, true) => "Say \u{201c}blitz cancel\u{201d} to stop",
-        _ => "Change the instruction and press Return, or Retry",
+        _ => "Say it differently, edit it and press Return, or Retry",
     };
     rect()
         .width(Size::fill())

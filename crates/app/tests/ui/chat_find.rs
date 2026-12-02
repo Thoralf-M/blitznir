@@ -174,7 +174,12 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
     assert_eq!(platform.clipboard(), "Atomic", "the keys back in the chat");
     command(&mut t, "f", false);
     t.write_text("zzq");
-    settle(&mut t);
+    // the search runs as the bar's query settles: one 60 ms settle missed
+    // it on the CI's slower Mac
+    wait_for("no match said", || {
+        settle(&mut t);
+        label_at(&t, "Not in this chat").is_some()
+    });
     let miss = label_at(&t, "Not in this chat").expect("the query kept, then no match");
     shot(&mut t, "chat-find-miss");
     assert!(miss.height() < 20.0, "on one line: {miss:?}");

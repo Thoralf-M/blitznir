@@ -304,6 +304,12 @@ impl Panel {
         lock(&self.fixing).as_ref().is_some_and(|f| f.shown)
     }
 
+    /// An edit is open, shown or not: words said now change it (hands-free
+    /// refines it), the model's "changed nothing" box included.
+    pub fn fix_open(&self) -> bool {
+        lock(&self.fixing).is_some()
+    }
+
     /// "cancel" said: the fix asked or shown goes, nothing changed.
     fn cancel_fix(&self) -> bool {
         let Some(f) = lock(&self.fixing).take() else {
