@@ -38,7 +38,15 @@ fn head(s: &str, n: usize) -> &str {
 
 /// Text two consecutive hypotheses agree on, cut at a word boundary (an
 /// ASCII space, which the recognizer emits between words).
+///
+/// Two decodes the same in full confirm the last word too: said, then
+/// silence, no next word comes to confirm it ("…blitz send" waited for
+/// the pause or the dictation's end; the command it ended with too).
 pub fn stable_prefix(prev: &str, cur: &str) -> String {
+    let whole = cur.trim_end();
+    if whole.chars().any(char::is_alphanumeric) && prev.trim_end() == whole {
+        return format!("{whole} ");
+    }
     let agreed = head(cur, common_prefix(prev, cur));
     agreed
         .rfind(' ')
