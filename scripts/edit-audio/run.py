@@ -56,17 +56,27 @@ def check(case: dict, r: dict) -> tuple[bool, str]:
     asks = [f for f in r["fix"] if f[0] == "ask"]
     if r["rc"]:
         return False, f"rc {r['rc']}"
+    n = case.get("dictations")
+    if n is not None and len(r["dictated"]) != n:
+        return False, f"{len(r['dictated'])} dictations, want {n}"
     if not case["trigger"]:
         return (not asks), ("" if not asks else f"triggered: {asks[-1][1:3]}")
     if not asks:
         return False, "no ask"
-    _, typed, instruction, *_ = asks[-1]
+    _, typed, instruction, *_ = asks[0]
     why = []
     k, i = alike(typed, case["kept"]), alike(instruction, case["instruction"])
     if k < KEPT_MIN:
         why.append(f"kept {k:.2f} {typed!r}")
     if i < INSTR_MIN:
         why.append(f"instr {i:.2f} {instruction!r}")
+    more = case.get("more")
+    if more and not any(f[0] == "more" and alike(f[1], more) >= INSTR_MIN for f in r["fix"]):
+        why.append(f"no more {more!r}: {[f for f in r['fix'] if f[0] == 'more']}")
+    # a command never goes into the edit as words
+    leaked = [f[1] for f in r["fix"] if f[0] == "more" and re.search(r"blitz|confirm", f[1], re.I)]
+    if leaked:
+        why.append(f"command as words: {leaked}")
     answer = case.get("answer")
     if answer:
         if [answer, "asked"] not in r["fix"]:
