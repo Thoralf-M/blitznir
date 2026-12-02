@@ -162,6 +162,9 @@ pub trait Platform: Send + Sync {
     /// (⌘A; Linux: Ctrl+A where the focus is): `[wake] edit`'s rewrite of
     /// it. False = `f` never came back.
     fn select_all(&self, f: &Focus) -> Result<bool>;
+    /// The app before the one in front comes to the front (⌘Tab; Linux
+    /// Alt+Tab). False: no keyboard to send it with.
+    fn switch_app(&self) -> Result<bool>;
     /// The touchpad's pinches in our windows, each as a change of scale
     /// (0.1 = 10 % larger), to `on`, on the UI thread, until the returned
     /// guard drops. macOS only: Linux's winit reports no pinch.

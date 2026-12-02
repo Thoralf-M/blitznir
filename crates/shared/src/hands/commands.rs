@@ -25,6 +25,8 @@ pub enum Order {
     /// The send phrase pressed Return: the dictation went out, its rewrite
     /// box has nothing left to offer.
     Sent,
+    /// The close phrase: Blitznir's panel and boxes hide.
+    Close,
 }
 
 /// A command said at a dictation's end, done once it is typed.
@@ -33,6 +35,7 @@ pub(super) enum After {
     Scratch,
     Send,
     Fix,
+    Close,
 }
 
 /// A command's words reach the live text this long after its pause at most.
@@ -57,7 +60,7 @@ impl Driver {
         let live = self.dictator.live_text();
         // said into the edit box: "blitz cancel" or the stop phrase closes it
         let closes = self.fixing.in_box()
-            && [BOX_CANCEL, w.stop.as_str()]
+            && [BOX_CANCEL, w.stop.as_str(), w.close.as_str()]
                 .iter()
                 .any(|p| !p.trim().is_empty() && blitznir_core::wake::said_last(&live, p));
         if closes {
@@ -79,7 +82,11 @@ impl Driver {
         // far (fix.rs), and the dictation of it goes on
         let commands = match self.fixing.in_box() {
             true => vec![(&w.send, After::Send)],
-            false => vec![(&w.scratch, After::Scratch), (&w.send, After::Send)],
+            false => vec![
+                (&w.scratch, After::Scratch),
+                (&w.send, After::Send),
+                (&w.close, After::Close),
+            ],
         };
         use blitznir_core::wake::{command_tail, command_tail_loose, command_tail_quiet};
         let find = match (quiet, self.fixing.in_box()) {
@@ -116,6 +123,20 @@ impl Driver {
         now: Instant,
     ) -> Option<Option<Act>> {
         let w = &self.on.as_ref()?.0;
+        // said on its own, no dictation to start: Blitznir away, or the app
+        // before in front (fast: an agent took seconds to think it through)
+        if whole && is_command(text, &w.switch) {
+            log::info!("wake: switch phrase in {text:?}");
+            if let Err(e) = self.platform.switch_app() {
+                log::warn!("wake: switch: {e}");
+            }
+            return Some(None);
+        }
+        if whole && is_command(text, &w.close) {
+            log::info!("wake: close phrase in {text:?}");
+            (self.order)(Order::Close);
+            return Some(None);
+        }
         let opens = [(Order::Agent, &w.agent), (Order::Edit, &w.edit)];
         let opens = (opens.into_iter())
             .find(|(_, p)| !p.trim().is_empty() && is_command(text, p))

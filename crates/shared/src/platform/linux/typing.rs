@@ -220,6 +220,11 @@ impl Keyboard {
     pub fn enter(&mut self) -> std::io::Result<()> {
         self.chord(&[], KeyCode::KEY_ENTER)
     }
+
+    /// The window switcher's one step back: the app before in front.
+    pub fn alt_tab(&mut self) -> std::io::Result<()> {
+        self.chord(&[KeyCode::KEY_LEFTALT], KeyCode::KEY_TAB)
+    }
 }
 
 #[cfg(test)]

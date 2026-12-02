@@ -12,6 +12,10 @@ pub struct Wake {
     pub scratch: String,
     pub fix: String,
     pub edit: String,
+    /// Said on its own (or at a dictation's end): Blitznir's panel and boxes hide.
+    pub close: String,
+    /// Said on its own: the app before this one in front, as ⌘Tab.
+    pub switch: String,
     pub quiet_s: f32,
     /// The pause that ends an edit's instruction (shorter: a few words,
     /// the box up and waiting).
@@ -37,6 +41,10 @@ impl Default for Wake {
             // the old fix phrase's setting: its phrases join the edit phrase's
             fix: String::new(),
             edit: "blitz edit, blitz fix".into(),
+            // said to an agent, "close Blitznir" closed the app in front: its
+            // panel hides while the agent works
+            close: "blitz close".into(),
+            switch: "blitz switch".into(),
             quiet_s: 5.0,
             edit_quiet_s: 4.0,
             send_within_s: 120.0,
@@ -67,6 +75,8 @@ impl Wake {
             &self.scratch,
             &self.fix,
             &self.edit,
+            &self.close,
+            &self.switch,
             &self.agent,
         ];
         match self.enabled {

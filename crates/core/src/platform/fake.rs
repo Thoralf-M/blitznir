@@ -41,6 +41,8 @@ pub struct FakePlatform {
     /// Every app `send` pressed Return in, in order.
     pub sent_in: Mutex<Vec<Focus>>,
     pub selected_all_in: Mutex<Vec<Focus>>,
+    /// How often `switch_app` was asked.
+    pub switched: Mutex<usize>,
     /// Our own window is in front (the effect's overlay took the key
     /// focus): `focused_app` names no app, as macOS's leaves ours out.
     pub ours_in_front: AtomicBool,
@@ -183,6 +185,11 @@ impl Platform for FakePlatform {
 
     fn send(&self, f: &Focus) -> Result<bool> {
         lock(&self.sent_in).push(*f);
+        Ok(true)
+    }
+
+    fn switch_app(&self) -> Result<bool> {
+        *lock(&self.switched) += 1;
         Ok(true)
     }
 

@@ -72,6 +72,8 @@ pub const SECTIONS: &[Section] = &[
             f("wake", "send", "Send phrase", "Said on its own: Return, in the app of a dictation just made, else where the keys are; empty: off", Kind::Text).example("blitz send, blitz end"),
             f("wake", "scratch", "Take-back phrase", "Said on its own, a pause around it: takes the last dictated sentence back; empty: off", Kind::Text).example("blitz scratch, blitz delete"),
             f("wake", "edit", "Edit phrase", "Then an instruction in plain words (\"delete the last 10 words\", \"translate it to English\"), in a dictation, at its end or on its own: a model edits the field's text, shown first; \"confirm\" applies it, \"cancel\" drops it. A field that hides its text: selects all and opens the rewrite; empty: off", Kind::Text).example("blitz edit, blitz fix"),
+            f("wake", "close", "Close phrase", "Said on its own or at a dictation's end: Blitznir's panel and boxes hide (the app keeps running); empty: off", Kind::Text).example("blitz close"),
+            f("wake", "switch", "Switch phrase", "Said on its own: the app before this one comes to the front, as ⌘Tab (Linux: Alt+Tab); empty: off", Kind::Text).example("blitz switch"),
             f("wake", "quiet_s", "Pause that ends it (s)", "Seconds without speech that end a dictation the wake phrase started; 1 to 30", Kind::Float).advanced(),
             f("wake", "edit_quiet_s", "Pause that ends an edit (s)", "Seconds without speech that end an edit's instruction in the edit box; 1 to 30", Kind::Float).advanced(),
             f("wake", "send_within_s", "Send within (s)", "How long after a dictation the send phrase goes to its app; 0 to 3600", Kind::Float).advanced(),

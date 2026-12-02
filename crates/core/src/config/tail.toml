@@ -26,6 +26,8 @@ edit = "blitz edit, blitz fix"   # then an instruction ("delete the last 10 word
                            # dictation or alone: a preview of the field's text edited, applied
                            # only on "confirm" ("cancel" drops it); a field that hides its
                            # text: selects all and opens the rewrite
+close = "blitz close"      # said on its own or at a dictation's end: Blitznir's panel and boxes hide
+switch = "blitz switch"    # said on its own: the app before in front (⌘Tab, Linux Alt+Tab)
 quiet_s = 5.0
 edit_quiet_s = 4.0         # the pause that ends an edit's instruction (the edit box)
 send_within_s = 120.0

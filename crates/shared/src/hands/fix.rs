@@ -152,6 +152,9 @@ impl Driver {
         let (Some(app), Some((w, _))) = (&self.fixing.app, &self.on) else {
             return false;
         };
+        if whole && not_the_box(text, w) {
+            return false;
+        }
         if self
             .fixing
             .awaiting
@@ -171,18 +174,10 @@ impl Driver {
         }
         // the send phrase approves a preview (no Return: the edit is what goes);
         // with none showing it falls through and sends as ever
-        let edits = w.fix_in_dictation();
-        let asked = self.fixing.asked_words.borrow().clone();
-        let reply = wake::box_reply(text, (&w.send, &w.stop, &edits), &asked);
-        if reply == wake::Reply::Echo && whole && app(Fix::Up) {
-            log::info!("wake: the edit's own instruction heard again: nothing");
-            return true;
-        }
-        let answer = match reply {
-            wake::Reply::Answer(yes) => Some(yes),
-            _ => None,
+        let Some(answer) = self.box_answer(text, whole) else {
+            return true; // the edit's own instruction heard again
         };
-        if let Some(yes) = answer.filter(|_| whole)
+        if let Some(yes) = answer
             && (app(Fix::Answer(yes)) || {
                 log::info!(
                     "wake: {} said, but no fix answers to it",
@@ -297,4 +292,48 @@ impl Driver {
             .push_str(&format!(" {words}"));
         true
     }
+}
+
+impl Driver {
+    /// What `text` answers an edit's preview: yes, no, nothing (Some(None));
+    /// None: the instruction's own speech heard again, to drop.
+    fn box_answer(&self, text: &str, whole: bool) -> Option<Option<bool>> {
+        let (Some(app), Some((w, _))) = (&self.fixing.app, &self.on) else {
+            return Some(None);
+        };
+        let edits = w.fix_in_dictation();
+        let asked = self.fixing.asked_words.borrow().clone();
+        let reply = wake::box_reply(text, (&w.send, &w.stop, &edits), &asked);
+        if reply == wake::Reply::Echo && whole && app(Fix::Up) {
+            log::info!("wake: the edit's own instruction heard again: nothing");
+            return None;
+        }
+        let answer = match reply {
+            wake::Reply::Answer(yes) => Some(yes),
+            _ => None,
+        };
+        // a long one (music on: the speech detector never paused) answers by
+        // its last sentence: "…the sun is shining. Confirm." was lost
+        Some(match whole {
+            true => answer,
+            false if app(Fix::Up) => last_answer(text, (&w.send, &w.stop, &edits)),
+            false => None,
+        })
+    }
+}
+
+/// The answer a long utterance ends with: its last sentence, said alone.
+fn last_answer(text: &str, phrases: (&str, &str, &str)) -> Option<bool> {
+    let body = text.trim_end_matches(|c: char| c.is_whitespace() || ".!?".contains(c));
+    let last = body.rsplit(['.', '!', '?']).next()?.trim();
+    match wake::box_reply(last, phrases, "") {
+        wake::Reply::Answer(yes) => Some(yes),
+        _ => None,
+    }
+}
+
+/// Commands of their own (commands.rs), not the box's: it would take a
+/// two-word "Blitz close" for a misheard send and apply the edit.
+fn not_the_box(text: &str, w: &blitznir_core::config::Wake) -> bool {
+    is_command(text, &w.close) || is_command(text, &w.switch)
 }

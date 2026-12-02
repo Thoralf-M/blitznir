@@ -44,6 +44,7 @@ const KEY_V: u16 = 9;
 const KEY_Z: u16 = 6;
 const KEY_DELETE: u16 = 51;
 const KEY_RETURN: u16 = 36;
+const KEY_TAB: u16 = 48;
 const KEY_LEFT_CMD: u16 = 55;
 /// NX_DEVICELCMDKEYMASK: a real ⌘ press sets it next to the generic flag.
 const DEVICE_LEFT_CMD: u64 = 0x08;
@@ -332,6 +333,12 @@ impl Platform for Mac {
 
     fn select_all(&self, f: &Focus) -> Result<bool> {
         cmd_into(f, || layout_key('a', 0)) // 0: the ANSI A key
+    }
+
+    /// ⌘Tab, the switcher's one step: whatever is in front, ours included.
+    fn switch_app(&self) -> Result<bool> {
+        cmd_key(KEY_TAB);
+        Ok(true)
     }
 
     fn watch_pinch(&self, on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {

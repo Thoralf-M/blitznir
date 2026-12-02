@@ -344,6 +344,10 @@ impl Platform for Linux {
         self.shortcut(Keyboard::select_all)
     }
 
+    fn switch_app(&self) -> Result<bool> {
+        self.shortcut(Keyboard::alt_tab)
+    }
+
     fn watch_pinch(&self, _on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
         Box::new(()) // winit reports no pinch on Linux
     }

@@ -293,6 +293,7 @@ impl Driver {
                 c if c == w.send => Some(After::Send),
                 c if c == w.scratch => Some(After::Scratch),
                 c if c == w.fix || c == w.edit => Some(After::Fix),
+                c if c == w.close => Some(After::Close),
                 _ => None,
             }
         });
@@ -318,6 +319,9 @@ impl Driver {
                 Some(Act::Send(to)) => self.send(to),
                 _ => log::info!("wake: send phrase at the end, but nothing typed to send"),
             },
+            Some(After::Close) => {
+                (self.order)(commands::Order::Close);
+            }
             None => {}
         }
     }

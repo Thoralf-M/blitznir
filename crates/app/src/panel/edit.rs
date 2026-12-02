@@ -32,6 +32,12 @@ impl Panel {
                 self.sent_out();
                 false
             }
+            // "blitz close": the panel and any box away; the app keeps listening
+            Order::Close => {
+                self.end_revert(None);
+                self.hide();
+                false
+            }
         }
     }
 

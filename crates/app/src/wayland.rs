@@ -233,6 +233,10 @@ impl Platform for Wayland {
         self.inner.select_all(f)
     }
 
+    fn switch_app(&self) -> Result<bool> {
+        self.inner.switch_app()
+    }
+
     fn show_quietly(&self) {
         self.inner.show_quietly();
     }
