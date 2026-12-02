@@ -368,6 +368,7 @@ fn either_hotkey_stops_and_nothing_starts_while_busy() {
     }
 }
 
+mod instruction;
 mod vocab;
 
 #[test]

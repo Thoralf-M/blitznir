@@ -289,7 +289,7 @@ pub fn the_translation_box_writes_out_only_from_a_field(proxy: &LaunchProxy) {
     use freya::prelude::Size2D;
     use freya_testing::prelude::*;
     let cases = [
-        ("box-pick", BoxKind::Pick, (86.0, 32.0), "Translate"),
+        ("box-pick", BoxKind::Pick, (112.0, 32.0), "Translate"),
         (
             "box-translation-page",
             BoxKind::Translation { writes: false },

@@ -62,6 +62,9 @@ impl From<&Dictation> for SegConfig {
 pub enum Out {
     /// What live mode may have on screen now: committed text + the stable prefix.
     Target(String),
+    /// Committed text + the whole newest hypothesis, its last word not yet
+    /// confirmed: for what reacts to words, not types them (the edit box).
+    Guess(String),
     /// A segment was committed; everything committed so far (for recording.txt).
     Committed(String),
 }
@@ -158,8 +161,9 @@ impl Segmenter {
         self.decode(rec)?;
         let hyp = self.text(self.skip_s, f32::INFINITY);
         let target = smart_join(&self.committed, &stable_prefix(&self.prev_hyp, &hyp));
+        let guess = smart_join(&self.committed, &hyp);
         self.prev_hyp = hyp;
-        let mut out = vec![Out::Target(target)];
+        let mut out = vec![Out::Guess(guess), Out::Target(target)];
         out.extend(self.cut().map(Out::Committed));
         Ok(out)
     }
@@ -215,7 +219,11 @@ impl Segmenter {
             .chunks(FRAME)
             .any(|f| rms(f) >= self.cfg.silence_rms);
         self.words = if voiced {
-            words(rec.transcribe(&self.seg)?)
+            let at = std::time::Instant::now();
+            let heard = rec.transcribe(&self.seg)?;
+            let secs = self.seg.len() as f32 / SAMPLE_RATE as f32;
+            log::debug!(target: crate::SAID, "decode: {secs:.1} s in {} ms", at.elapsed().as_millis());
+            words(heard)
         } else {
             vec![]
         };

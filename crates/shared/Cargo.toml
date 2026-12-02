@@ -33,6 +33,7 @@ sherpa-onnx = "=2.0.1"
 bzip2 = "0.6"
 tar = "0.4"
 ring = "0.17"
+wavekat-turn = { version = "=0.0.10", features = ["pipecat"] }
 
 # The minimum feature lists that compile and run (`libc` on app-kit is
 # required for processIdentifier).

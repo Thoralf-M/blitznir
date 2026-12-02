@@ -13,11 +13,17 @@ use super::{
 use crate::panel::Panel;
 use blitznir_core::{platform::Rect, textproc::diff::Part};
 use freya::{prelude::*, winit::window::WindowLevel};
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use well::{sides, text_well};
 
 /// A button's label 1 pt above the middle: its line keeps room below for
 /// descenders, so a word without them ("Cancel") sat low.
 const LABEL_PAD: (f32, f32, f32, f32) = (1.0, 12.0, 3.0, 12.0);
+
+mod well;
 
 /// What the box shows.
 #[derive(Clone, PartialEq)]
@@ -38,10 +44,16 @@ pub struct Preview {
 impl Preview {
     /// All it shows, for the box's size.
     pub fn text(&self) -> String {
-        let runs = self.parts.iter().map(|p| match p {
-            Part::Same(s) | Part::Gone(s) | Part::New(s) => s.as_str(),
-        });
-        let body: String = runs.chain(self.note.as_deref()).collect();
+        // the edit as two texts, before and after, each in its own box
+        let (old, new) = sides(&self.parts);
+        let runs = match self.parts.is_empty() {
+            true => String::new(),
+            false => format!("{old}\n\n{new}\n"),
+        };
+        let body: String = runs
+            .chars()
+            .chain(self.note.as_deref().unwrap_or("").chars())
+            .collect();
         let body = match self.working && !self.subject.is_empty() {
             true => format!("{body}\n{}", self.subject),
             false => body,
@@ -61,6 +73,10 @@ pub fn config(panel: Arc<Panel>, preview: Preview, at: Rect) -> WindowConfig {
         .with_app_id(crate::APP_ID)
         .with_size(at.w, at.h)
         .with_decorations(false)
+        // see-through: the box draws its own rounded corners, as the
+        // panel's window and its cards have (a bare window's are square)
+        .with_transparency(true)
+        .with_background(Color::TRANSPARENT)
         .with_resizable(false)
         .with_window_attributes(move |attrs, _| {
             let attrs = attrs
@@ -97,17 +113,21 @@ pub fn app(panel: Arc<Panel>, preview: Preview) -> Element {
         .child(rect().width(Size::flex(1.0)).child(head(&p, title)))
         .maybe_child((!preview.working).then(|| super::countdown::Countdown {
             total: crate::panel::box_time(super::revert::BoxKind::Revert, true),
+            from: None,
         }))
         .child(close);
     let listening = preview.working && preview.instruction.is_empty();
     let shows = !preview.parts.is_empty() || !preview.subject.is_empty();
     let asked = use_state(|| preview.instruction.clone());
-    let blink = use_listening(&panel, listening, asked);
+    let (blink, heard_at) = use_listening(&panel, listening, asked);
+    // a dictated instruction ends after the pause: its time left, not the wave
+    let ends = (listening && panel.fix_finishes()).then(|| (panel.fix_pause(), *heard_at.read()));
     let said = (listening || !preview.instruction.is_empty())
         .then(|| instruction(&p, &panel, (listening, blink), asked));
     rect()
         .expanded()
         .background(super::glow::wash(&p, super::glow::BOX))
+        .corner_radius(super::theme::CARD_RADIUS)
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
@@ -117,26 +137,34 @@ pub fn app(panel: Arc<Panel>, preview: Preview) -> Element {
         .on_global_key_down(on_key)
         .child(top)
         // top to bottom as it goes: the text, what to do to it, how it goes
-        .maybe_child(shows.then(|| {
-            ScrollView::new()
-                .width(Size::fill())
-                .height(Size::flex(1.0))
-                .child(subject(&p, &preview))
-        }))
+        .maybe_child(shows.then(|| text_well(&p, &preview)))
         .maybe_child(said)
-        .maybe_child(status(&p, &preview))
+        .maybe_child(status(&p, &preview, ends))
+        .maybe_child(asks.then_some(super::countdown::Live {
+            text: "Listening: say more to change it further",
+        }))
         // no text to show (a note why not): the room goes above the buttons
         .maybe_child((!shows).then(|| rect().height(Size::flex(1.0))))
-        .child(buttons(&p, panel, (asks, preview.working), asked))
+        .child(buttons(
+            &p,
+            panel,
+            (asks, preview.working, listening),
+            asked,
+        ))
         .into_element()
 }
 
 /// While `listening`, the words after the fix phrase fill `said` as they
 /// are said, and the returned caret blinks. Called on every render, as
 /// hooks must be: the field showing it comes and goes with the preview.
-fn use_listening(panel: &Arc<Panel>, listening: bool, mut said: State<String>) -> State<bool> {
+fn use_listening(
+    panel: &Arc<Panel>,
+    listening: bool,
+    mut said: State<String>,
+) -> (State<bool>, State<Instant>) {
     let heard = panel.clone();
     let mut blink = use_state(|| true);
+    let mut heard_at = use_state(Instant::now);
     use_hook(move || {
         if listening {
             spawn(async move {
@@ -144,8 +172,9 @@ fn use_listening(panel: &Arc<Panel>, listening: bool, mut said: State<String>) -
                 let mut tick = 0u32;
                 loop {
                     let now = heard.fix_said();
-                    if !now.is_empty() {
-                        said.set_if_modified(now);
+                    if !now.is_empty() && *said.peek() != now {
+                        said.set(now);
+                        heard_at.set(Instant::now()); // a word: its pause starts again
                     }
                     if tick.is_multiple_of(4) {
                         blink.toggle();
@@ -156,7 +185,7 @@ fn use_listening(panel: &Arc<Panel>, listening: bool, mut said: State<String>) -
             });
         }
     });
-    blink
+    (blink, heard_at)
 }
 
 /// What was said after the fix phrase, in a field: typed over and Return,
@@ -217,40 +246,32 @@ fn heard_field(p: &Palette, said: &str, on: bool) -> Element {
         .into_element()
 }
 
-/// The text it changes: while it works, the field's as it is; then the
-/// edit, struck and new.
-fn subject(p: &Palette, preview: &Preview) -> Paragraph {
-    let t = paragraph().width(Size::fill());
-    if preview.note.is_some() {
-        return t.span(Span::new(preview.subject.clone()).color(p.fg));
-    }
-    let span = |part: &Part| match part {
-        Part::Same(s) => Span::new(s.clone()).color(p.fg),
-        Part::Gone(s) => {
-            (Span::new(s.clone()).color(p.muted)).text_decoration(TextDecoration::LineThrough)
-        }
-        Part::New(s) => Span::new(s.clone())
-            .color(p.accent_text)
-            .font_weight(FontWeight::SEMI_BOLD),
-    };
-    // a thin space between a struck word and the one in its place:
-    // "MondayTuesday" read as one word
-    let mut gone = false;
-    preview.parts.iter().fold(t, |t, part| {
-        let t = match part {
-            Part::New(_) if gone => t.span("\u{2009}"),
-            _ => t,
-        };
-        gone = matches!(part, Part::Gone(_));
-        t.span(span(part))
-    })
-}
-
 /// Under the instruction: what it is doing, the chat's thinking wave
 /// behind it; or why there is nothing to confirm, in the warning's colour.
-fn status(p: &Palette, preview: &Preview) -> Option<Element> {
+/// The note: while the model works, the wave behind it; while a dictated
+/// instruction is listened for, the time until its pause ends it.
+fn status(p: &Palette, preview: &Preview, ends: Option<(Duration, Instant)>) -> Option<Element> {
     let note = preview.note.clone()?;
+    if let Some((pause, from)) = ends {
+        return Some(
+            rect()
+                .width(Size::fill())
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .spacing(8.0)
+                .child(label().text("Listening; a pause ends it").color(p.fg))
+                .child(super::countdown::Countdown {
+                    total: pause,
+                    from: Some(from),
+                })
+                .into_element(),
+        );
+    }
+    let listening = preview.working && preview.instruction.is_empty();
     Some(match preview.working {
+        true if listening => label().text(note).color(p.fg).into_element(),
+        // the model at work: its wave is up in the text's well (text_well)
+        true if !preview.subject.is_empty() => return None,
         true => super::waiting::Waiting { note, color: p.fg }.into_element(),
         false => paragraph()
             .width(Size::fill())
@@ -264,7 +285,7 @@ fn status(p: &Palette, preview: &Preview) -> Option<Element> {
 fn buttons(
     p: &Palette,
     panel: Arc<Panel>,
-    (asks, working): (bool, bool),
+    (asks, working, listening): (bool, bool, bool),
     asked: State<String>,
 ) -> freya::prelude::Rect {
     let b = |text: &str, look| {
@@ -272,7 +293,12 @@ fn buttons(
             .padding(LABEL_PAD)
             .child(label().text(text.to_string()))
     };
-    let (confirms, retries, cancels) = (panel.clone(), panel.clone(), panel);
+    let (confirms, retries, finishes, cancels) =
+        (panel.clone(), panel.clone(), panel.clone(), panel);
+    // the instruction said so far goes now: no send phrase, no pause to wait for
+    let finishable = listening && finishes.fix_finishes();
+    let done = finishable
+        .then(|| Primary::new(p, b("Done", Look::Default), move |_| finishes.finish_fix()));
     // a note: the model failed or changed nothing; ask again
     let retry = (!asks && !working).then(|| {
         let press = move |_| {
@@ -297,8 +323,13 @@ fn buttons(
         move |_| cancels.keep_rewrite(),
     );
     let hint = match (asks, working) {
-        (true, _) => "Say \u{201c}confirm\u{201d} or \u{201c}cancel\u{201d}",
-        (_, true) => "Say cancel to stop",
+        (true, _) => {
+            "\u{201c}blitz send\u{201d} applies it \u{b7} \u{201c}cancel\u{201d} closes it"
+        }
+        (_, true) if finishable => {
+            "Finish: \u{201c}blitz send\u{201d} or Done \u{b7} close: \u{201c}blitz cancel\u{201d}"
+        }
+        (_, true) => "Say \u{201c}blitz cancel\u{201d} to stop",
         _ => "Change the instruction and press Return, or Retry",
     };
     rect()
@@ -308,6 +339,7 @@ fn buttons(
         .cross_align(Alignment::Center)
         .spacing(10.0)
         .maybe_child(confirm)
+        .maybe_child(done)
         .maybe_child(retry)
         .child(cancel)
         .child(

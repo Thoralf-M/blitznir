@@ -78,6 +78,13 @@ pub fn fix_instruction(text: &str, setting: &str) -> Option<String> {
         .map(|(_, instruction)| instruction)
 }
 
+/// Whether `text` is only words of `setting`'s phrases (or nothing): the
+/// phrase or its start said, no instruction yet (a live decode had just
+/// "Blitz" for a moment).
+pub fn phrase_only(text: &str, setting: &str) -> bool {
+    bare(text, setting)
+}
+
 /// Whether `rest` is only words of `setting`'s phrases (or nothing): the
 /// phrase's last word said again, no instruction.
 fn bare(rest: &str, setting: &str) -> bool {
@@ -328,6 +335,24 @@ mod tests {
         for t in ["Confirmed.", "Please confirm.", "Cancel it.", "Cancelled."] {
             assert!(!is_command(t, CONFIRM) && !is_command(t, CANCEL), "{t}");
         }
+    }
+
+    /// Mid-dictation, the phrase is the live text's end, nothing after it
+    /// yet: found, with an empty instruction (hands-free opens the box then).
+    #[test]
+    fn the_phrase_at_the_live_text_end_is_found_before_its_instruction() {
+        let found = super::split_fix("Das ist ein Test. Blitz Edit", "blitz edit, blitz fix");
+        assert_eq!(found, Some(("Das ist ein Test.".into(), String::new())));
+    }
+
+    #[test]
+    fn the_phrase_or_its_start_alone_is_no_instruction() {
+        let only = |live| super::phrase_only(live, "blitz edit, blitz fix");
+        assert!(only("Blitz "));
+        assert!(only("Blitz Edit."));
+        assert!(only(""));
+        assert!(!only("Blitz edit translate this"));
+        assert!(!only("translate"));
     }
 
     #[test]

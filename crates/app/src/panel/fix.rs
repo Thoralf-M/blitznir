@@ -6,9 +6,11 @@
 //! it. Confirm applies it only while the field still shows the text it
 //! edited: else the box says why and nothing changes.
 
+mod voice;
+
 use super::{Panel, spawn};
 use crate::ui::{fix::Preview, revert::BoxKind};
-use blitznir::hands::{Ask, Fix};
+use blitznir::hands::Ask;
 use blitznir_core::{llm::CancellationToken, lock, platform::Focus, tasks, textproc::diff};
 use std::{
     sync::{Arc, atomic::Ordering},
@@ -29,67 +31,22 @@ pub struct Fixing {
     instruction: String,
     /// The preview is up: before it, "confirm" has nothing to confirm.
     shown: bool,
+    /// The latest edit: more words said change it again (voice.rs).
+    edited: Option<String>,
     cancel: CancellationToken,
     /// Tells hands-free what it typed now.
     done: Box<dyn FnOnce(String) + Send>,
 }
 
 impl Panel {
-    /// Hands-free's fix: asked, or answered by voice. Whether it took it
-    /// (an answer with no fix of ours is any other utterance).
-    pub fn fix(self: &Arc<Self>, f: Fix) -> bool {
-        match f {
-            Fix::Ask(ask) => {
-                let listened = self.fix_listening.swap(false, Ordering::SeqCst);
-                if self.fix_dropped.swap(false, Ordering::SeqCst) && listened {
-                    log::info!("fix: its box was closed while it listened: not asked");
-                    return true;
-                }
-                self.fix_ask(ask);
-                true
-            }
-            Fix::Heard(said) => {
-                *lock(&self.fix_said) = said;
-                true
-            }
-            Fix::Listening => {
-                self.fix_listening.store(true, Ordering::SeqCst);
-                self.fix_dropped.store(false, Ordering::SeqCst);
-                lock(&self.fix_said).clear();
-                self.set_dictating(false); // the chat's field wave: its words go to the box
-                let to = self.platform.focused_app();
-                let field = self.platform.text_before_caret(&to).unwrap_or_default();
-                self.fix_working(to, ("", &field), None, "Listening for what to fix…");
-                true
-            }
-            Fix::More(None) => {
-                let Some((to, id, said, typed)) = (lock(&self.fixing).as_ref())
-                    .map(|f| (f.to, f.id, f.instruction.clone(), f.typed.clone()))
-                else {
-                    return false;
-                };
-                self.fix_working(to, (&said, &typed), Some(id), "Listening for more…");
-                true
-            }
-            Fix::More(Some(words)) => {
-                let Some(said) = lock(&self.fixing).as_ref().map(|f| f.instruction.clone()) else {
-                    return false;
-                };
-                self.refix(format!("{said} {words}").trim().to_string());
-                true
-            }
-            Fix::Answer(true) => self.confirm_fix(),
-            Fix::Answer(false) => self.cancel_fix(),
-        }
-    }
-
     fn fix_ask(self: &Arc<Self>, ask: Ask) {
-        self.ask_fix(ask, false);
+        self.ask_fix(ask, false, None);
     }
 
     /// [`Panel::fix_ask`]; `again`: a retry, which samples (the same
-    /// near-greedy request gives the same answer).
-    fn ask_fix(self: &Arc<Self>, ask: Ask, again: bool) {
+    /// near-greedy request gives the same answer); `base`: the latest edit
+    /// the model changes again (else what was typed), shown against it.
+    fn ask_fix(self: &Arc<Self>, ask: Ask, again: bool, base: Option<String>) {
         // a new one replaces any, and its box
         let old = lock(&self.fixing).take(); // let go before take_fix locks the box
         if let Some(old) = old {
@@ -125,6 +82,7 @@ impl Panel {
             typed: typed.clone(),
             instruction: instruction.clone(),
             shown: false,
+            edited: base.clone(),
             cancel: cancel.clone(),
             done,
         };
@@ -138,8 +96,9 @@ impl Panel {
         (self.hooks.busy)(Some("Fixing…"));
         self.fix_working(to, (&instruction, &typed), Some(id), "Fixing\u{2026}");
         let me = self.clone();
+        let input = base.unwrap_or_else(|| typed.clone());
         let ask = move || {
-            let body = tasks::fix_body(&model, &typed, &instruction, again);
+            let body = tasks::fix_body(&model, &input, &instruction, again);
             let quiet = &mut |_: &str| {};
             let out = me.block_on(me.client.stream_capped(&ep, body, quiet, &cancel));
             if !lock(&me.view).job.busy() {
@@ -151,8 +110,8 @@ impl Panel {
             match out {
                 Ok(a) => {
                     let said = blitznir_core::SAID;
-                    log::debug!(target: said, "edit: {instruction:?} on {typed:?}, answer {a:?}");
-                    me.preview_fix(id, &tasks::fix_result(&typed, &a), &instruction)
+                    log::debug!(target: said, "edit: {instruction:?} on {input:?}, answer {a:?}");
+                    me.preview_fix(id, &tasks::fix_result(&input, &a), &instruction)
                 }
                 Err(e) => {
                     log::warn!("fix failed: {e}");
@@ -192,6 +151,7 @@ impl Panel {
         // up: from now on a confirm without its box is no answer to it
         if let Some(f) = lock(&self.fixing).as_mut().filter(|f| f.id == id) {
             f.shown = true;
+            f.edited = Some(edited.to_string());
         }
     }
 
@@ -336,7 +296,7 @@ impl Panel {
             instruction,
             done: f.done,
         };
-        self.ask_fix(ask, true);
+        self.ask_fix(ask, true, None);
     }
 
     /// A fix's preview is up, waiting for its answer.

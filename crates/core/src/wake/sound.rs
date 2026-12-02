@@ -99,3 +99,22 @@ pub(super) fn opens(said: &str, head: &str) -> bool {
     let slack = (head.chars().count() / 4).max(1);
     distance(&said, &head) <= slack || sound(&said) == sound(&head)
 }
+
+/// A word's bare bones by ear, for a phrase said with an accent the speech
+/// model took for another language: [`sound`], then r as l, no h or k
+/// before it, no s after ("hey blitz", "Эй, плит", "Хей, брит", "Хейбрид",
+/// "Hablit" are all "plt").
+pub(super) fn bones(text: &str) -> String {
+    let s: String = sound(text)
+        .chars()
+        .map(|c| if c == 'r' { 'l' } else { c })
+        .collect();
+    let mut out = String::new();
+    for c in s.chars() {
+        if !out.ends_with(c) {
+            out.push(c);
+        }
+    }
+    let s = out.trim_start_matches(['h', 'k']);
+    s.strip_suffix('s').unwrap_or(s).to_string()
+}

@@ -1,5 +1,6 @@
 //! `blitznir listen`'s stand-in for the app's side of `[wake] fix`: no model,
-//! no box; each step printed as a tab-separated line for scripts
+//! a box up from its ask to its answer (as the app's: words said then change
+//! it, a send or confirm applies it); each step printed as a tab-separated line for scripts
 //! (scripts/edit-audio/run.py reads them).
 
 use crate::hands::{Fix, Hands};
@@ -26,8 +27,13 @@ pub fn install(hands: &Hands) {
             line(&["heard", &said]);
             true
         }
-        Fix::Listening => {
+        Fix::Listening(_) => {
             line(&["listening"]);
+            true
+        }
+        Fix::Up => asked.load(Ordering::Acquire),
+        Fix::Ending(said) => {
+            line(&["ending", &said]);
             true
         }
         Fix::More(more) => {

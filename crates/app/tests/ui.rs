@@ -19,6 +19,8 @@ mod dictation;
 mod find;
 #[path = "ui/fix.rs"]
 mod fix;
+#[path = "ui/fix_voice.rs"]
+mod fix_voice;
 #[path = "ui/jobs.rs"]
 mod jobs;
 #[path = "ui/kit.rs"]
@@ -69,7 +71,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 108] = tests![
+const TESTS: [Test; 110] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -170,6 +172,7 @@ const TESTS: [Test; 108] = tests![
     chat_find::the_bar_goes_with_its_chat_and_keeps_the_keys_typing,
     chat_find::a_folded_thinking_trace_with_a_match_opens_marked,
     look::the_key_screens_in_both_themes,
+    fix::the_box_done_ends_a_dictated_instruction,
     fix::a_confirmed_fix_types_the_edit,
     fix::a_cancelled_or_unanswered_fix_changes_nothing,
     fix::deleting_everything_strikes_it_all_then_empties_it,
@@ -178,6 +181,7 @@ const TESTS: [Test; 108] = tests![
     fix::the_fix_box_shows_the_edit_struck_and_new,
     fix::the_working_fix_box_waves_behind_its_note,
     fix::return_in_the_emptied_instruction_confirms_nothing,
+    fix_voice::a_changed_edit_ends_after_its_time,
 ];
 
 fn main() {

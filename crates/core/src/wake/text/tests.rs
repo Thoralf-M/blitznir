@@ -1,4 +1,96 @@
-use super::{command_tail, drop_last_sentence, is_command};
+use super::{
+    command_tail, drop_last_sentence, is_command, said_accented, said_accented_alone, said_apart,
+};
+
+#[test]
+fn hey_blitz_said_with_an_accent_is_heard() {
+    // as the speech model wrote the owner's "hey blitz", the spotter right
+    for t in [
+        "Эй, плит.",
+        "Эй, брит.",
+        "Хей, брит.",
+        "Эй, блит.",
+        "Эй, блюд.",
+        "Хейплет.",
+        "Хейбрид.",
+        "Hablit.",
+        "Hey Blitz.",
+        "Hey, Blitz!",
+        "Хей, плит.",
+    ] {
+        assert!(said_accented(t, "hey blitz"), "{t}");
+    }
+    for t in [
+        "Блин, чтоб",
+        "Let's compute.",
+        "These days will end.",
+        "Concept that you need I'm a superhero",
+        "Also ich kann auch eben 10 plus 10.",
+        "We played blitz chess all night long.",
+    ] {
+        assert!(!said_accented(t, "hey blitz"), "{t}");
+    }
+    // with no spotter's word: the "hey" too
+    assert!(said_accented_alone("Хейплет.", "hey blitz"));
+    assert!(said_accented_alone("Эй, плит.", "hey blitz"));
+    // the spotter missed it, the utterance's transcript had it
+    assert!(said_accented_alone("Эй, блют.", "hey blitz"));
+    for t in ["Blitz.", "Plot.", "Blood."] {
+        assert!(
+            said_accented(t, "hey blitz") && !said_accented_alone(t, "hey blitz"),
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn a_send_heard_doubled_at_the_end_still_ends_it() {
+    use super::{command_tail_loose as loose, command_tail_quiet as quiet};
+    // only in an edit's instruction (loose)
+    assert!(loose("Make it formal. Blitzzent send.", SEND).is_some());
+    let heard = loose("Delete everything. A blitz ascend send.", SEND);
+    assert_eq!(heard.as_deref(), Some("blitz ascend send"));
+    assert!(command_tail("Make it formal. Blitzzent send.", SEND).is_none());
+    // a dictation after a pause: "blitz" itself, nothing heard doubled
+    for t in [
+        "Ich weiß nicht, wo die Blitze sind.",
+        "Bilder mit Blitzlicht sind",
+        "Das Wetter heute: Gewitter und Blitz am Ende",
+        "Thanks. Blitzkrieg is sent.",
+    ] {
+        assert!(quiet(t, SEND).is_none(), "{t}");
+    }
+    assert!(quiet("…den Änderungen Blitz sind.", SEND).is_some());
+    for t in ["The blitz was loud. Then send.", "Blitz send it to Anna."] {
+        assert!(command_tail(t, SEND).is_none(), "{t}");
+    }
+}
+
+#[test]
+fn a_commands_blitz_is_no_wake_phrase() {
+    let cmds = ["blitz stop", SEND, SCRATCH];
+    // as the speech model re-heard a dictation's end after its stop
+    for t in [
+        "So, mal jetzt ackern, mal gucken, wie viele Liegestütze ich habe. Blitz, stopp! Was? Ja, das wurde hier wieder aufgenommen.",
+        "Ja, das wurde hier wieder aufgenommen. Ein Blitzstopp.",
+        "Ja, das wurde hier wieder aufgenommen. Blitzstopp. Blitzstopp. Warum wird denn das?",
+        "Gut. Blitz, stopp. Was? Ja.",
+        "Blitz send.",
+    ] {
+        assert!(!said_apart(t, "hey blitz", &cmds), "{t}");
+    }
+    for t in [
+        "Hey Blitz, write a note.",
+        "Blitz, write a note.",
+        "Blitz, stopp. Hey Blitz, noch mal.",
+        "Hey Blitz, send Anna a note.",
+        "Hey Blitz, stop the music.",
+        "Hey Blitz, delete the last mail.",
+        "Hey Blitz, edit the note.",
+    ] {
+        assert!(said_apart(t, "hey blitz", &cmds), "{t}");
+    }
+}
 
 const SEND: &str = "blitz send";
 const SCRATCH: &str = "blitz scratch, blitz delete";
@@ -94,6 +186,25 @@ fn the_wake_phrase_comes_off_as_the_transcript_heard_it() {
         command_tail("Write a note. Blitzsend", SEND).as_deref(),
         Some("blitzsend")
     );
+}
+
+/// What the live text held at two sends that went unnoticed until the
+/// dictation's pause: both are a send at its end.
+#[test]
+fn a_send_misheard_in_a_dictation_still_ends_it() {
+    let ends = |live: &str| command_tail(live, SEND).is_some();
+    assert!(ends("Nothing was left. Blitz sent. Blitz sent."));
+    assert!(ends(
+        "Mit den ganzen Änderungen Blitz sind. Send. Blitz send."
+    ));
+    assert!(ends("Ein Überblick. Blitz sind."));
+    // not a sentence of its own, and a lone "send": talk, until quiet follows
+    assert!(!ends("Mit den ganzen Änderungen Blitz sind."));
+    assert!(!ends("Mit den ganzen Änderungen Blitz sind. Send."));
+    let quiet = |live: &str| super::command_tail_quiet(live, SEND).is_some();
+    assert!(quiet("Mit den ganzen Änderungen Blitz sind."));
+    assert!(!quiet("Mit den ganzen Änderungen Blitz sind. Send."));
+    assert!(!quiet("We rewrote the blitz sender."));
 }
 
 /// The edit phrase starts a dictation as the wake phrase does: all its

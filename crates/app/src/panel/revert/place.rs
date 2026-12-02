@@ -3,8 +3,8 @@
 use crate::ui::revert::BoxKind;
 use blitznir_core::platform::Rect;
 
-/// Its box, in points: the button and a margin around it.
-const PICK: (f64, f64) = (86.0, 32.0);
+/// Its box, in points: the button, its close and a margin around them.
+const PICK: (f64, f64) = (112.0, 32.0);
 /// The box, in points, and its gap to the text.
 pub(super) const SMALL: (f64, f64) = (400.0, 132.0);
 /// Past about a sentence it widens to [`WIDE`] and grows a line at a time to
@@ -22,6 +22,12 @@ const LINE: f64 = 16.0;
 /// for it: without it the box's text, the edit or "Fixing…", was squeezed
 /// to nothing.
 const FIX_FIELD: f64 = 28.0;
+/// The well the fix box's text sits in (ui/fix.rs text_well): its padding,
+/// border and the gap under the model's wave; without it the text it
+/// shows while the model works was squeezed out under "Fixing…".
+const FIX_WELL: f64 = 24.0;
+/// The preview's "Listening: say more…" line under its instruction field.
+const FIX_LIVE: f64 = 20.0;
 const CHAR_W: f64 = 6.6;
 
 /// A translation box with Write out: its three buttons and its hint, about
@@ -45,7 +51,7 @@ pub fn box_size(kind: BoxKind, text: &str) -> (f64, f64) {
 /// instruction field.
 pub fn fix_box_size(text: &str) -> (f64, f64) {
     let (w, h) = size(text);
-    (w, h - SWITCH_ROW + FIX_FIELD)
+    (w, h - SWITCH_ROW + FIX_FIELD + FIX_WELL + FIX_LIVE)
 }
 
 pub(super) fn size(text: &str) -> (f64, f64) {

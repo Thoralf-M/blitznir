@@ -99,7 +99,10 @@ impl Logger {
         if f.metadata().is_ok_and(|m| m.len() > MAX_DEBUG_BYTES) {
             let _ = f.set_len(0);
         }
-        let _ = writeln!(f, "[{}] {}", blitznir_core::now_stamp(), r.args());
+        // to the millisecond: how long a step after the words took
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let ms = now.map_or(0, |d| d.subsec_millis());
+        let _ = writeln!(f, "[{}.{ms:03}] {}", blitznir_core::now_stamp(), r.args());
     }
 }
 

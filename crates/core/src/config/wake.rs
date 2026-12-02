@@ -13,6 +13,9 @@ pub struct Wake {
     pub fix: String,
     pub edit: String,
     pub quiet_s: f32,
+    /// The pause that ends an edit's instruction (shorter: a few words,
+    /// the box up and waiting).
+    pub edit_quiet_s: f32,
     pub send_within_s: f32,
 }
 
@@ -32,6 +35,7 @@ impl Default for Wake {
             fix: String::new(),
             edit: "blitz edit, blitz fix".into(),
             quiet_s: 5.0,
+            edit_quiet_s: 4.0,
             send_within_s: 120.0,
         }
     }
@@ -65,6 +69,9 @@ impl Wake {
     pub(super) fn validate(&self) -> Result<(), String> {
         if !(1.0..=30.0).contains(&self.quiet_s) {
             return Err("wake.quiet_s must be between 1 and 30".into());
+        }
+        if !(1.0..=30.0).contains(&self.edit_quiet_s) {
+            return Err("wake.edit_quiet_s must be between 1 and 30".into());
         }
         if !(0.0..=3600.0).contains(&self.send_within_s) {
             return Err("wake.send_within_s must be between 0 and 3600".into());

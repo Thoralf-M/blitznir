@@ -7,14 +7,14 @@
 //! change is posted to that thread: `LaunchProxy::post_callback` on macOS,
 //! `glib::idle_add_once` on Linux.
 
+mod icons;
+
 use crate::{autostart, panel::Panel};
 use blitznir::{
     platform,
-    session::{FLASH, title},
+    session::{Dictator, FLASH, title},
 };
 use blitznir_core::{dictation::Phase, lock, platform::Platform};
-#[cfg(target_os = "linux")]
-use freya::prelude::LaunchConfig;
 use freya::{
     prelude::{LaunchProxy, RendererContext},
     tray::{
@@ -22,6 +22,7 @@ use freya::{
         menu::{self, CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     },
 };
+use icons::{glow_frames, state_icon};
 use std::{
     cell::RefCell,
     sync::{Arc, Mutex, OnceLock, Weak, mpsc},
@@ -37,51 +38,6 @@ const ASK_WAIT: Duration = Duration::from_millis(200);
 thread_local! {
     /// Set on the tray's thread by [`Tray::build`]; None on every other.
     static ICON: RefCell<Option<TrayIcon>> = const { RefCell::new(None) };
-}
-
-/// hammer.png is white on black; a template image wants the shape in alpha.
-#[cfg(target_os = "macos")]
-fn state_icon(_phase: Phase) -> Icon {
-    let png = image::load_from_memory(include_bytes!("../../../assets/hammer.png"))
-        .expect("assets/hammer.png is a PNG")
-        .to_rgba8();
-    let (w, h) = png.dimensions();
-    let rgba = png.pixels().flat_map(|p| [0, 0, 0, p[0]]).collect();
-    Icon::from_rgba(rgba, w, h).expect("width × height × 4 bytes")
-}
-
-/// The idle icon, then the glow's strengths 1 to [`GLOW_PEAK`]
-/// (assets/make-glow.sh), shaped in alpha already.
-#[cfg(target_os = "macos")]
-fn glow_frames() -> Vec<Icon> {
-    let pngs: [&[u8]; GLOW_PEAK] = [
-        include_bytes!("../../../assets/glow-1.png"),
-        include_bytes!("../../../assets/glow-2.png"),
-        include_bytes!("../../../assets/glow-3.png"),
-        include_bytes!("../../../assets/glow-4.png"),
-        include_bytes!("../../../assets/glow-5.png"),
-    ];
-    let glow = pngs.map(freya::prelude::LaunchConfig::tray_icon);
-    std::iter::once(state_icon(Phase::Idle))
-        .chain(glow)
-        .collect()
-}
-
-/// None: the Linux tray shows no glow, only the state's icon.
-#[cfg(target_os = "linux")]
-fn glow_frames() -> Vec<Icon> {
-    vec![]
-}
-
-/// A Linux tray has no title text, so the icon shows the state.
-#[cfg(target_os = "linux")]
-fn state_icon(phase: Phase) -> Icon {
-    let png: &[u8] = match phase {
-        Phase::Idle => include_bytes!("../../../assets/tray-idle.png"),
-        Phase::Live | Phase::Batch => include_bytes!("../../../assets/tray-recording.png"),
-        Phase::Loading | Phase::Finishing => include_bytes!("../../../assets/tray-working.png"),
-    };
-    LaunchConfig::tray_icon(png)
 }
 
 fn tooltip(text: &str) -> &str {
@@ -104,6 +60,8 @@ struct MenuData {
     undo: bool,
     /// `[wake] enabled`.
     hands: bool,
+    /// A dictation records: Stop offered (a hands-free one may not hear its stop phrase).
+    recording: bool,
 }
 
 pub struct Tray {
@@ -111,6 +69,8 @@ pub struct Tray {
     shown: Mutex<Shown>,
     /// Set once both exist: the panel answers in the tray, the tray opens it.
     panel: OnceLock<Weak<Panel>>,
+    /// Weak: the dictator's notes hold the tray.
+    dictator: OnceLock<Weak<Dictator>>,
     /// [`glow_frames`], decoded once.
     glow: Vec<Icon>,
     #[cfg(target_os = "macos")]
@@ -129,6 +89,7 @@ impl Tray {
                 flash_until: None,
             }),
             panel: OnceLock::new(),
+            dictator: OnceLock::new(),
             glow: glow_frames(),
             #[cfg(target_os = "macos")]
             proxy,
@@ -138,6 +99,10 @@ impl Tray {
     pub fn set_panel(&self, panel: &Arc<Panel>) {
         let _ = self.panel.set(Arc::downgrade(panel));
         self.refresh();
+    }
+
+    pub fn set_dictator(&self, dictator: &Arc<Dictator>) {
+        let _ = self.dictator.set(Arc::downgrade(dictator));
     }
 
     fn panel(&self) -> Option<Arc<Panel>> {
@@ -188,7 +153,11 @@ impl Tray {
     pub fn show(&self, text: &str) {
         lock(&self.shown).text = text.into();
         let text = text.to_string();
+        // when it was asked and when the main loop got to it: the menu bar
+        // showed "Listening…" late after "hey blitz"
+        log::debug!(target: blitznir_core::SAID, "tray: {text:?} asked");
         self.on_icon(move |icon| {
+            log::debug!(target: blitznir_core::SAID, "tray: {text:?} shown");
             #[cfg(target_os = "macos")]
             icon.set_title(Some(&text));
             let _ = icon.set_tooltip(Some(tooltip(&text)));
@@ -197,6 +166,8 @@ impl Tray {
 
     pub fn set_phase(&self, phase: Phase) {
         let mut shown = lock(&self.shown);
+        let recording = |p| matches!(p, Phase::Live | Phase::Batch);
+        let menu = recording(shown.phase) != recording(phase);
         shown.phase = phase;
         let flashing = shown.flash_until.is_some();
         drop(shown);
@@ -204,6 +175,9 @@ impl Tray {
         self.on_icon(move |icon| drop(icon.set_icon(Some(state_icon(phase)))));
         if !flashing {
             self.show(title(phase));
+        }
+        if menu {
+            self.refresh(); // its Stop recording comes or goes
         }
     }
 
@@ -272,6 +246,7 @@ impl Tray {
             at_login: autostart::enabled(),
             undo: self.panel().is_some_and(|p| p.can_undo()),
             hands: self.panel().is_some_and(|p| p.hands_free()),
+            recording: matches!(lock(&self.shown).phase, Phase::Live | Phase::Batch),
         }
     }
 
@@ -296,6 +271,11 @@ impl Tray {
             "hands" => {
                 if let Some(p) = self.panel() {
                     p.set_hands_free(!p.hands_free());
+                }
+            }
+            "stop-recording" => {
+                if let Some(d) = self.dictator.get().and_then(Weak::upgrade) {
+                    d.stop();
                 }
             }
             "login" => {
@@ -339,6 +319,10 @@ fn fill(menu: &Menu, d: &MenuData) -> menu::Result<()> {
         menu.append(&MenuItem::with_id(format!("perm:{name}"), text, pane, None))?;
     }
     if !d.missing.is_empty() {
+        menu.append(&PredefinedMenuItem::separator())?;
+    }
+    if d.recording {
+        menu.append(&item("stop-recording".into(), "Stop recording"))?;
         menu.append(&PredefinedMenuItem::separator())?;
     }
     // the window: rewrite, translate and chat about the selection, the chats

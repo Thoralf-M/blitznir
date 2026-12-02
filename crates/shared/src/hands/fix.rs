@@ -7,7 +7,7 @@ use super::{Driver, Hands, Msg};
 use blitznir_core::{
     SAID,
     platform::Focus,
-    wake::{self, CANCEL, CONFIRM, fix_instruction, is_command, ours_in},
+    wake::{self, CANCEL, fix_instruction, is_command},
 };
 use std::{
     sync::{
@@ -15,27 +15,37 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::Receiver,
     },
-    thread,
     time::{Duration, Instant},
 };
 
 /// What hands-free tells the app of a fix.
 pub enum Fix {
-    /// The fix phrase heard: its instruction is being listened for.
-    Listening,
+    /// The fix phrase heard: its instruction is being listened for. Done,
+    /// when it is a dictation, ends it at once (as the send phrase would);
+    /// None: it is the next utterance, which ends at its pause.
+    Listening(Option<Done>),
     /// The instruction so far, as the live dictation hears it.
     Heard(String),
+    /// The send phrase or Done ended the instruction (this, as heard so
+    /// far): the box shows it took it, while the final pass still runs.
+    Ending(String),
     /// The fix phrase and its instruction: the app asks the model and
     /// previews the edit.
     Ask(Ask),
     /// "confirm" (true) or "cancel" said alone; the app answers whether a
     /// fix it shows took it (else the words go on as any utterance).
     Answer(bool),
+    /// Whether an edit's box is up (asked, working or previewed): speech
+    /// then is a change to it, dictated live.
+    Up,
     /// The wake phrase while a fix's box is up: None asks whether one is
     /// (it then shows it listens); Some: the words said next, which go on
     /// its instruction, asked again.
     More(Option<String>),
 }
+
+/// Ends the instruction being dictated, from any thread.
+pub type Done = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Ask {
     /// The app Blitznir typed into, in front.
@@ -49,6 +59,8 @@ pub struct Ask {
     pub done: Box<dyn FnOnce(String) + Send>,
 }
 
+mod ask;
+mod live;
 mod more;
 
 type App = Box<dyn Fn(Fix) -> bool + Send>;
@@ -71,6 +83,14 @@ pub(super) struct Fixing {
     pub(super) dictate: bool,
     /// The running dictation is an edit's instruction, all of it.
     pub(super) instructing: bool,
+    /// "blitz cancel" or the stop phrase ended the instruction: its box goes.
+    pub(super) cancel: bool,
+    /// The running dictation is a change to the edit up: its words go to
+    /// the edit as more (on its latest version), not as a new one.
+    pub(super) refining: bool,
+    /// The instruction last asked, grown by each adjustment: an utterance
+    /// of only its words is it heard again, no adjustment.
+    asked_words: std::cell::RefCell<String>,
     /// When the microphone last heard something loud: an instruction still
     /// being said keeps its box.
     pub(super) last_loud: Option<Instant>,
@@ -79,6 +99,18 @@ pub(super) struct Fixing {
 
     /// What it said after the phrase so far, as the box's field shows it.
     said: String,
+}
+
+impl Fixing {
+    /// The running dictation goes to the edit box, all or from its phrase on.
+    pub(super) fn in_box(&self) -> bool {
+        self.instructing || self.heard_live
+    }
+
+    /// The instruction has words so far.
+    pub(super) fn has_said(&self) -> bool {
+        self.said.chars().any(char::is_alphanumeric)
+    }
 }
 
 /// The instruction after the phrase alone may take this long to begin.
@@ -114,7 +146,7 @@ impl Driver {
         whole: bool,
         feed: &mut Option<Receiver<Vec<f32>>>,
     ) -> bool {
-        if self.fixing.listening.load(Ordering::Acquire) {
+        if self.fixing.listening.load(Ordering::Acquire) || self.command_echo(text, whole) {
             return true;
         }
         let (Some(app), Some((w, _))) = (&self.fixing.app, &self.on) else {
@@ -126,7 +158,7 @@ impl Driver {
             .take()
             .is_some_and(|t| t.elapsed() < BEGIN)
         {
-            if is_command(text, CANCEL) {
+            if is_command(text, CANCEL) || is_command(text, &w.stop) {
                 app(Fix::Answer(false));
                 return true;
             }
@@ -137,10 +169,18 @@ impl Driver {
             self.ask(said.unwrap_or_else(|| text.to_string()));
             return true;
         }
-        let answer = [(CONFIRM, true), (CANCEL, false)]
-            .into_iter()
-            .find(|(p, _)| is_command(text, p));
-        if let Some((_, yes)) = answer.filter(|_| whole)
+        // the send phrase approves a preview (no Return: the edit is what goes);
+        // with none showing it falls through and sends as ever
+        let reply = wake::box_reply(text, &w.send, &w.stop, &w.fix_in_dictation());
+        if reply == wake::Reply::Echo && whole && app(Fix::Up) {
+            log::info!("wake: the edit's own instruction heard again: nothing");
+            return true;
+        }
+        let answer = match reply {
+            wake::Reply::Answer(yes) => Some(yes),
+            _ => None,
+        };
+        if let Some(yes) = answer.filter(|_| whole)
             && (app(Fix::Answer(yes)) || {
                 log::info!(
                     "wake: {} said, but no fix answers to it",
@@ -153,6 +193,9 @@ impl Driver {
                 "wake: fix {} by voice",
                 if yes { "confirmed" } else { "cancelled" }
             );
+            return true;
+        }
+        if whole && answer.is_none() && self.adjust(text) {
             return true;
         }
         // a longer one's clip is only its end: its start would be no phrase
@@ -188,194 +231,68 @@ impl Driver {
         true
     }
 
-    /// The edit phrase said alone: the dictation it starts is all its
-    /// instruction, its box up at once.
-    pub(super) fn start_instruction(&mut self) {
-        self.dictator.instruct_next();
-        self.fixing.instructing = true;
-        self.fixing.heard_live = true;
-        if let Some(app) = &self.fixing.app {
-            app(Fix::Listening);
-        }
-    }
-
-    /// The fix phrase ended a dictation (said at its end, taken off it):
-    /// the next utterance is its instruction.
-    pub(super) fn fix_next(&mut self) {
-        if self.fixing.asked.is_some_and(|t| t.elapsed() < SAME) {
-            return;
-        }
-        log::info!("wake: fix phrase at the dictation's end: listening for its instruction");
-        self.fixing.awaiting = Some(Instant::now());
-        if let Some(app) = &self.fixing.app {
-            app(Fix::Listening);
-        }
-        // nothing said in time: its box goes, not after its whole countdown;
-        // speech meanwhile (its utterance not cut yet) keeps it
-        let tx = self.tx.clone();
-        let done = Arc::new(AtomicBool::new(false));
-        let expire = move || {
-            thread::sleep(BEGIN);
-            while !done.load(Ordering::Acquire) {
-                let done = done.clone();
-                let check = move |d: &mut Driver| {
-                    let Some(_) = d.fixing.awaiting else {
-                        return done.store(true, Ordering::Release);
-                    };
-                    let talking = d.fixing.last_loud.is_some_and(|t| t.elapsed() < PAUSE);
-                    if talking {
-                        return;
-                    }
-                    d.fixing.awaiting = None;
-                    done.store(true, Ordering::Release);
-                    log::info!("wake: no fix instruction came: its box goes");
-                    if let Some(app) = &d.fixing.app {
-                        app(Fix::Answer(false));
-                    }
-                };
-                if tx.send(Msg::Run(Box::new(check))).is_err() {
-                    return;
-                }
-                thread::sleep(Duration::from_millis(400));
-            }
+    /// The late utterance of a send or scratch that just ended the
+    /// instruction: neither its words nor a yes to a preview not seen yet.
+    fn command_echo(&mut self, text: &str, whole: bool) -> bool {
+        let (Some(_), Some((w, _))) = (&self.fixing.app, &self.on) else {
+            return false;
         };
-        if let Err(e) = thread::Builder::new().name("fix-wait".into()).spawn(expire) {
-            log::warn!("wake: fix: {e}");
+        let commands = [w.send.as_str(), w.scratch.as_str()];
+        let echo = self.commanded.is_some_and(|t| t.elapsed() < super::AGAIN);
+        if whole && echo && wake::command_like(text, &commands) {
+            self.commanded = None;
+            log::info!("wake: {text:?} is the command that ended the instruction");
+            return true;
         }
+        false
     }
 
-    /// The app asked to fix the field's text in the app in front.
-    fn ask(&mut self, instruction: String) {
-        // "…, blitz send" ended it: a command, not its words
-        let instruction = match &self.on {
-            Some((w, _)) => wake::strip_leftover(&instruction, &[w.send.clone(), w.stop.clone()]),
-            None => instruction,
+    /// Words said while an edit's box is up: they adjust its edit, asked
+    /// again with the instruction grown, as often as one likes ("blitz
+    /// send" or "confirm" applies it). Not a command, not the instruction
+    /// heard again (its utterance closes after the ask), not a lone word
+    /// (the room's noise transcribed: "Yeah?", "Já?").
+    fn adjust(&self, text: &str) -> bool {
+        let (Some((w, _)), Some(app)) = (&self.on, &self.fixing.app) else {
+            return false;
         };
-        let to = self.platform.focused_app();
-        let typed = self.field_text(to);
-        let tx = self.tx.clone();
-        let done = move |text: String| {
-            let _ = tx.send(Msg::Run(Box::new(move |d: &mut Driver| d.fixed(to, text))));
+        let commands = [
+            w.send.as_str(),
+            w.scratch.as_str(),
+            w.stop.as_str(),
+            w.wake.as_str(),
+        ];
+        let words =
+            fix_instruction(text, &w.fix_in_dictation()).unwrap_or_else(|| text.to_string());
+        let heard = |s: &str| -> Vec<String> {
+            s.split_whitespace()
+                .map(|w| {
+                    w.chars()
+                        .filter(|c| c.is_alphanumeric())
+                        .flat_map(char::to_lowercase)
+                        .collect()
+                })
+                .filter(|w: &String| !w.is_empty())
+                .collect()
         };
-        log::info!(
-            "wake: fix asked: instruction {} chars, {} chars typed: {:?}",
-            instruction.chars().count(),
-            typed.as_ref().map_or(0, |t| t.chars().count()),
-            typed.as_ref().err()
-        );
-        if let Some(app) = &self.fixing.app {
-            app(Fix::Ask(Ask {
-                to,
-                typed,
-                instruction,
-                done: Box::new(done),
-            }));
+        let known = heard(&format!(
+            "{} {}",
+            self.fixing.asked_words.borrow(),
+            commands.join(" ")
+        ));
+        let said = heard(&words);
+        let again = said.iter().all(|w| known.contains(w));
+        if said.len() < 2 || again || wake::command_like(text, &commands) {
+            return false;
         }
-    }
-
-    /// The text before the caret in `to`'s field: all a fix edits (any
-    /// field, not only what Blitznir typed); else why not. Read until two
-    /// reads agree: the final pass's Backspaces land after they are sent.
-    /// A field that will not say (none while text is selected) is never
-    /// guessed at: the Backspaces could eat text it did not show.
-    fn field_text(&self, to: Focus) -> Result<String, &'static str> {
-        let start = Instant::now();
-        let mut last = self.platform.text_before_caret(&to);
-        while start.elapsed() < Duration::from_secs(1) {
-            thread::sleep(Duration::from_millis(80));
-            let now = self.platform.text_before_caret(&to);
-            if now == last {
-                break;
-            }
-            last = now;
+        if !app(Fix::More(Some(words.clone()))) {
+            return false; // no edit's box up
         }
-        log::debug!(target: SAID, "field of {to:?}: {last:?}");
-        match last {
-            None => Err("This field does not say what is before the caret (or text is selected)."),
-            Some(t) if t.trim().is_empty() => Err("Nothing in this field to fix."),
-            Some(t) => Ok(t),
-        }
-    }
-
-    /// A dictation ended; `typed`: `text` went onto the screen in `to`,
-    /// after what Blitznir typed there before if the field shows both.
-    /// One that said the fix phrase and an instruction after it asks for the
-    /// fix; the screen stays as it is until the answer. What it typed.
-    pub(super) fn typed(&mut self, typed: bool, text: String, to: Focus) -> String {
-        let shown = std::mem::take(&mut self.fixing.heard_live);
-        self.fixing.instructing = false;
-        self.fixing.said.clear();
-        self.remember(typed, &text, to);
-        let Some(app) = self.fixing.app.as_ref() else {
-            return text;
-        };
-        // the final pass stopped the text before a fix phrase; what followed
-        // (also when nothing was typed: a dictation that began with it)
-        let aside = self.dictator.take_aside();
-        if !typed && aside.is_none() {
-            return text;
-        }
-        match aside {
-            Some(instruction) if !instruction.is_empty() => {
-                log::info!(
-                    "wake: fix phrase in the dictation, instruction {} chars",
-                    instruction.len()
-                );
-                self.ask(instruction);
-                self.fixing.asked = Some(Instant::now());
-            }
-            // the phrase alone at its end: the next utterance is its instruction
-            Some(_) => self.fix_next(),
-            None if shown => drop(app(Fix::Answer(false))), // its box goes: no instruction came
-            None => {}
-        }
-        text
-    }
-
-    /// The live dictation says the fix phrase: its box shows at once, so the
-    /// phrase is seen heard while the instruction is still being said.
-    pub(super) fn fix_live(&mut self) {
-        let Some((w, _)) = &self.on else { return };
-        let Some(app) = self.fixing.app.as_ref() else {
-            return;
-        };
-        let live = self.dictator.live_text();
-        let split = wake::split_fix(&live, &w.fix_in_dictation()).map(|(_, said)| said);
-        let said = match (self.fixing.instructing, split) {
-            (_, Some(said)) => said,
-            (true, None) => live.trim().to_string(),
-            (false, None) => return,
-        };
-        if !self.fixing.heard_live {
-            log::info!("wake: fix phrase in the live dictation");
-            self.fixing.heard_live = true;
-            app(Fix::Listening);
-        }
-        // what follows it, into the box's field as it is said
-        if self.fixing.said != said {
-            log::debug!(target: SAID, "live instruction: {said:?}");
-            app(Fix::Heard(said.clone()));
-            self.fixing.said = said;
-        }
-    }
-
-    fn remember(&mut self, typed: bool, text: &str, to: Focus) {
-        if !typed {
-            return;
-        }
-        let field = self.platform.text_before_caret(&to);
-        let prev = (self.fixing.ours.as_ref()).filter(|o| o.0 == to);
-        let ours = ours_in(field.as_deref(), prev.map(|o| o.1.as_str()), text);
-        self.fixing.ours = Some((to, ours));
-    }
-
-    /// The app answered a fix: Blitznir's text in `to` is `text` now.
-    fn fixed(&mut self, to: Focus, text: String) {
-        if let Some((at, last)) = self.last.as_mut()
-            && *at == to
-        {
-            last.clone_from(&text); // the take-back phrase's too
-        }
-        self.fixing.ours = Some((to, text));
+        log::info!("wake: more words for the edit in its box: asked again");
+        self.fixing
+            .asked_words
+            .borrow_mut()
+            .push_str(&format!(" {words}"));
+        true
     }
 }

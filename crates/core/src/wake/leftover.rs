@@ -35,13 +35,17 @@ pub fn leftover_command(text: &str, commands: &[String]) -> Option<(String, Stri
                 let said = |(i, w): (usize, &&str)| match want.get(i) {
                     Some(&p) if i == 0 => spelt(w, p),
                     Some(&p) => later(w, p),
-                    None => later(w, last), // the last said again
+                    // the last said again, or the first, a retry cut short
+                    // ("…blitz send blitz" when nothing seemed to happen)
+                    None => later(w, last) || spelt(w, want[0]),
                 };
                 let alone =
                     words.len() == k || words[words.len() - k - 1].ends_with(['.', '!', '?', ',']);
                 // or run on, unmarked, its words exactly: "…are relevant blitz
                 // Send" ended a dictation; "Die Blitze sind" is no "blitz send"
-                let exact = k == want.len() && letters(tail[0]) == letters(want[0]);
+                let exact = letters(tail[0]) == letters(want[0])
+                    && (k == want.len()
+                        || want.get(1).is_some_and(|w| letters(tail[1]) == letters(w)));
                 (want.len() >= 2 && (alone || exact) && tail.iter().enumerate().all(said))
                     .then_some(tail[0])
             })

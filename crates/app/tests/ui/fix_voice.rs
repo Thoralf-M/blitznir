@@ -1,0 +1,52 @@
+//! The edit box driven as hands-free drives it: the instruction dictated
+//! (Listening, Ending, Ask), changed by voice (More), its time running out.
+
+use super::kit::*;
+use blitznir::hands::{Ask, Fix};
+use blitznir_core::{
+    keys::KeyEvent,
+    platform::{Focus, Platform, fake::FakePlatform},
+};
+use freya::prelude::LaunchProxy;
+use std::{sync::Arc, time::Instant};
+
+const TYPED: &str = "Das ist jetzt nochmal ein Test";
+
+/// "delete everything", changed twice by voice, never answered: the box
+/// ends after its time as one never changed does. The owner saw it at
+/// "0 s" still up, its Confirm still there: a screenshot of it had pinned it.
+pub fn a_changed_edit_ends_after_its_time(proxy: &LaunchProxy) {
+    let mut fake = FakePlatform::new();
+    fake.mouse = Some((400.0, 400.0));
+    let platform = Arc::new(fake);
+    platform.type_text(TYPED).expect("typed");
+    let cfg = local_config(&answering_endpoint("[EMPTY]"));
+    let panel = panel_over(proxy, "fix-voice-time", &[], platform.clone(), cfg);
+    let done: blitznir::hands::Done = Arc::new(|| {});
+    assert!(panel.fix(Fix::Listening(Some(done))));
+    assert!(panel.fix(Fix::Ending("Delete everything.".into())));
+    panel.fix(Fix::Ask(Ask {
+        to: Focus(Some(1)),
+        typed: Ok(TYPED.into()),
+        instruction: "Delete everything.".into(),
+        done: Box::new(|_| {}),
+    }));
+    wait_for("the preview", || panel.fix_waiting());
+    for change in ["mind test delete everything", "Delete everything. Confirm."] {
+        assert!(panel.fix(Fix::More(Some(change.into()))), "{change}");
+        wait_for("the changed preview", || panel.fix_waiting());
+    }
+    panel.saw(KeyEvent::Screenshot); // the owner's ⌘⇧4 of the box
+    let shown = Instant::now();
+    let time = blitznir_app::panel::box_time(blitznir_app::ui::revert::BoxKind::Revert, true);
+    while panel.fix_waiting() && shown.elapsed() < time * 2 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        !panel.fix_waiting(),
+        "still up {:?} after its preview",
+        shown.elapsed()
+    );
+    assert!(!panel.fix(Fix::Answer(true)), "nothing left to confirm");
+    assert_eq!(platform.screen(), TYPED, "unchanged");
+}

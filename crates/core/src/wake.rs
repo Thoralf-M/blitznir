@@ -152,10 +152,12 @@ impl Wake {
     }
 }
 
-pub use fix::{CANCEL, CONFIRM, find_fix, fix_instruction, ours_in, shows, split_fix};
+pub use fix::{CANCEL, CONFIRM, find_fix, fix_instruction, ours_in, phrase_only, shows, split_fix};
 pub use leftover::{leftover_command, spelt, strip_leftover};
+pub use reply::{Reply, box_reply};
 pub use text::{
-    command_like, command_tail, drop_last_sentence, heard_whole, is_command, said, said_last,
+    command_like, command_tail, command_tail_loose, command_tail_quiet, drop_last_sentence,
+    heard_whole, is_command, said, said_accented, said_accented_alone, said_apart, said_last,
     said_prefix, strip_from, strip_head, strip_tail,
 };
 
@@ -199,6 +201,9 @@ pub struct Listener {
     state: State,
     /// `[wake] quiet_s`: a wake-started dictation ends after this much quiet.
     quiet: Duration,
+    /// `[wake] edit_quiet_s`, for one that is an edit's instruction ([`Listener::editing`]).
+    edit_quiet: Duration,
+    editing: bool,
     /// `[wake] send_within_s`.
     window: Duration,
 }
@@ -208,6 +213,8 @@ impl Listener {
         Listener {
             state: State::Idle,
             quiet: Duration::from_secs_f32(w.quiet_s.max(0.5)),
+            edit_quiet: Duration::from_secs_f32(w.edit_quiet_s.max(0.5)),
+            editing: false,
             window: Duration::from_secs_f32(w.send_within_s.max(0.0)),
         }
     }
@@ -245,7 +252,12 @@ impl Listener {
                     (quiet.or(Some(now)), heard)
                 };
                 // before the first word, twice as long: a breath after the wake phrase
-                let wait = if heard { self.quiet } else { self.quiet * 2 };
+                let pause = if self.editing {
+                    self.edit_quiet
+                } else {
+                    self.quiet
+                };
+                let wait = if heard { pause } else { pause * 2 };
                 let ends = wake
                     && ((!loud && quiet_for(quiet) >= wait)
                         || now.saturating_duration_since(since) >= LONGEST);
@@ -278,7 +290,14 @@ impl Listener {
     /// no compositor says which app; the app checks it where it can).
     /// `arm`: the send phrase may follow (a wake-started dictation that
     /// typed something).
+    /// The running dictation is an edit's instruction: [`Listener::block`]
+    /// ends it after `[wake] edit_quiet_s`, until it ends.
+    pub fn editing(&mut self) {
+        self.editing = true;
+    }
+
     pub fn ended(&mut self, to: Focus, arm: bool, now: Instant) {
+        self.editing = false;
         self.state = match arm && !self.window.is_zero() {
             false => State::Idle,
             true => State::Armed {
@@ -304,6 +323,7 @@ impl Listener {
 
 mod fix;
 mod leftover;
+mod reply;
 mod sound;
 #[cfg(test)]
 mod tests;

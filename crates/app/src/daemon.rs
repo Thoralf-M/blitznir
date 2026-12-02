@@ -120,6 +120,7 @@ pub fn run() -> Result<()> {
     let caret = Caret::new(platform.clone(), proxy.clone(), cfg.panel.dictation_effect);
     let (own, ears) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
     let dictator = dictator(&platform, &store, &cfg, &tray, &caret, (&own, &ears));
+    tray.set_dictator(&dictator);
     let hands = hands(&paths, &cfg, &platform, &dictator, (&tray, &own, &debug))?;
     let _ = ears.set(hands.clone());
     fix_to_panel(&hands, &own, &caret);
@@ -199,7 +200,7 @@ fn hands(
 fn fix_to_panel(hands: &Hands, own: &Later<Weak<Panel>>, caret: &Arc<Caret>) {
     let (own, caret) = (own.clone(), caret.clone());
     hands.on_fix(move |f| {
-        if matches!(f, Fix::Listening) {
+        if matches!(f, Fix::Listening(_)) {
             caret.phase(Phase::Idle);
         }
         (own.get().and_then(Weak::upgrade)).is_some_and(|p| p.fix(f))

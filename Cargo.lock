@@ -786,6 +786,7 @@ dependencies = [
  "rubato",
  "sherpa-onnx",
  "tar",
+ "wavekat-turn",
  "wayland-client",
  "wayland-protocols-wlr",
  "xkbcommon",
@@ -6516,14 +6517,17 @@ checksum = "9a7ac20be9b7726e0bbdbf974c059676d9acb1cd414961f570a4e8231cacd7fc"
 dependencies = [
  "base64 0.23.1",
  "der",
+ "flate2",
  "log",
  "native-tls",
  "percent-encoding",
+ "rustls",
  "rustls-pki-types",
  "socks",
  "ureq-proto",
  "utf8-zero",
  "webpki-root-certs",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -6715,6 +6719,26 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "wavekat-core"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a7c163994a3476a01081470692a54e87f03fccc1c1ba13149c9b3a00a21b097"
+
+[[package]]
+name = "wavekat-turn"
+version = "0.0.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dddf92b0c431b4ee63d8b2fa3aa63b48e901408c1d9cda89a7e273fd69a16cc"
+dependencies = [
+ "ndarray",
+ "ort",
+ "realfft",
+ "thiserror 2.0.21",
+ "ureq 3.4.2",
+ "wavekat-core",
 ]
 
 [[package]]

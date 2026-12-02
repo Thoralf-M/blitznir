@@ -93,6 +93,8 @@ pub struct Dictator {
     heard_head: Mutex<String>,
     /// The running session's live text (`Opts::text`).
     live: Arc<Mutex<String>>,
+    /// The same with the newest hypothesis whole (`Opts::guess`).
+    guess: Arc<Mutex<String>>,
 }
 
 impl Dictator {
@@ -117,6 +119,7 @@ impl Dictator {
             instruct: Default::default(),
             heard_head: Mutex::default(),
             live: Arc::default(),
+            guess: Arc::default(),
             now: Mutex::new(Now {
                 phase: Phase::Loading,
                 stop: None,
@@ -180,6 +183,12 @@ impl Dictator {
         lock(&self.live).clone()
     }
 
+    /// [`Dictator::live_text`] with the newest hypothesis whole: its last
+    /// word a tick (350 ms) or two sooner, maybe changed later.
+    pub fn guess_text(&self) -> String {
+        lock(&self.guess).clone()
+    }
+
     /// When the running session's live text last gained a word.
     pub fn words_at(&self) -> Option<std::time::Instant> {
         *lock(&self.words)
@@ -209,6 +218,20 @@ impl Dictator {
         (self.notify)(Note::Phase(phase));
     }
 
+    /// Ends the running recording as its hotkey would; starts none.
+    pub fn stop(&self) {
+        let mut now = lock(&self.now);
+        if !matches!(now.phase, Phase::Live | Phase::Batch) {
+            return;
+        }
+        if let Some(stop) = &now.stop {
+            stop.store(true, Ordering::Release);
+        }
+        now.phase = Phase::Finishing;
+        drop(now);
+        (self.notify)(Note::Phase(Phase::Finishing));
+    }
+
     /// A live (`live`) or batch hotkey press.
     pub fn press(self: &Arc<Self>, live: bool) {
         self.press_from(live, None);
@@ -235,6 +258,7 @@ impl Dictator {
                 // before the note: hands-free reads them as soon as it hears of the start
                 lock(&self.words).take();
                 lock(&self.live).clear();
+                lock(&self.guess).clear();
                 *lock(&self.said_stop) = Default::default();
                 lock(&self.said_left).take();
                 let stop = Arc::new(AtomicBool::new(false));
@@ -314,6 +338,7 @@ impl Dictator {
             opts.head.clear(); // its "blitz edit" comes off as the edit phrase, not as "hey blitz"
         }
         opts.text = self.live.clone();
+        opts.guess = self.guess.clone();
         let text = match lock(&self.rec).as_mut() {
             Some(rec) => {
                 dictation::run(&rx, stop, rec.as_mut(), &*self.platform, &self.store, &opts)

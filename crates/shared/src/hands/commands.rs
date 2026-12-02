@@ -31,6 +31,12 @@ pub(super) enum After {
 
 /// A command's words reach the live text this long after its pause at most.
 const ALONE: Duration = Duration::from_secs(3);
+/// Closes the edit box while its instruction is said ("cancel" alone may be
+/// a word of it: "remove the cancel").
+const BOX_CANCEL: &str = "blitz cancel";
+/// No word for this long ends a command's sentence without an utterance's
+/// end: past a breath between sentences, well short of `[wake] quiet_s`.
+const QUIET: Duration = Duration::from_millis(1500);
 
 impl Driver {
     /// Whether ours ends in the stop phrase, or in a command said on its own
@@ -41,23 +47,50 @@ impl Driver {
             return false;
         };
         let live = self.dictator.live_text();
+        // said into the edit box: "blitz cancel" or the stop phrase closes it
+        let closes = self.fixing.in_box()
+            && [BOX_CANCEL, w.stop.as_str()]
+                .iter()
+                .any(|p| !p.trim().is_empty() && blitznir_core::wake::said_last(&live, p));
+        if closes {
+            self.fixing.cancel = true;
+            return true;
+        }
         if !w.stop.trim().is_empty() && blitznir_core::wake::said_last(&live, &w.stop) {
             return true;
         }
-        if !self.alone.is_some_and(|t| now.duration_since(t) < ALONE) {
+        // said on its own: an utterance ended, or, where noise keeps the
+        // speech detector from closing it, no word followed for a while
+        let quiet = (self.dictator.words_at()).is_some_and(|t| t.elapsed() >= QUIET);
+        if !quiet && !self.alone.is_some_and(|t| now.duration_since(t) < ALONE) {
             return false;
         }
         // not the edit phrase: the dictation goes on, its words the
         // instruction, live in the box
-        let commands = [(&w.scratch, After::Scratch), (&w.send, After::Send)];
-        let Some((tail, setting, then)) = commands.into_iter().find_map(|(setting, then)| {
-            blitznir_core::wake::command_tail(&live, setting).map(|t| (t, setting, then))
-        }) else {
+        // in the edit box the scratch phrase clears the instruction said so
+        // far (fix.rs), and the dictation of it goes on
+        let commands = match self.fixing.in_box() {
+            true => vec![(&w.send, After::Send)],
+            false => vec![(&w.scratch, After::Scratch), (&w.send, After::Send)],
+        };
+        use blitznir_core::wake::{command_tail, command_tail_loose, command_tail_quiet};
+        let find = match (quiet, self.fixing.in_box()) {
+            (true, true) => command_tail_loose,
+            (true, false) => command_tail_quiet,
+            (false, _) => command_tail,
+        };
+        let Some((tail, setting, then)) = commands
+            .into_iter()
+            .find_map(|(setting, then)| find(&live, setting).map(|t| (t, setting, then)))
+        else {
             return false;
         };
         log::info!("wake: command at the dictation's end: {tail:?}");
         self.cut = Some((format!("{tail}, {setting}"), then));
         self.alone = None;
+        if self.fixing.in_box() && matches!(then, After::Send) {
+            self.show_ending();
+        }
         true
     }
 

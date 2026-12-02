@@ -26,8 +26,16 @@ impl Session<'_> {
         });
         match split {
             Some((kept, instruction)) => {
-                // "…, blitz send" ended the instruction: a command, not its words
-                let instruction = crate::wake::strip_leftover(&instruction, &self.opts.commands);
+                // "…, blitz send" ended the instruction: a command, not its
+                // words; hands-free learns which (its late echo is no new one)
+                let instruction =
+                    match crate::wake::leftover_command(&instruction, &self.opts.commands) {
+                        Some((kept, command)) => {
+                            *crate::lock(&self.opts.left) = Some(command);
+                            kept
+                        }
+                        None => instruction,
+                    };
                 log::info!(
                     "final pass: a fix phrase, its instruction {} chars",
                     instruction.len()

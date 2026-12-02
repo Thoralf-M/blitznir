@@ -96,6 +96,21 @@ fn the_wake_phrase_starts_and_the_stop_phrase_or_quiet_ends_a_dictation() {
         Some(Act::Stop { said: false }),
         "3 s quiet"
     );
+    // an edit's instruction ends after its own, shorter pause
+    let mut l = Listener::new(&Wake {
+        edit_quiet_s: 2.0,
+        ..wake()
+    });
+    l.started(true, at(0));
+    l.editing();
+    assert_eq!(l.block(true, at(500)), None);
+    assert_eq!(l.block(false, at(1000)), None);
+    assert_eq!(l.block(false, at(2900)), None, "under 2 s quiet");
+    assert_eq!(
+        l.block(false, at(3000)),
+        Some(Act::Stop { said: false }),
+        "2 s"
+    );
     // before the first word it waits twice as long
     let mut l = Listener::new(&wake());
     l.started(true, at(0));

@@ -128,8 +128,8 @@ pub enum Heard {
     /// starts; dropped, the ear stops sending).
     Hit(Kind, Vec<f32>, Option<Receiver<Vec<f32>>>),
     /// 50 ms of audio, loud or not (core's `Listener` reads it where no
-    /// dictation's words say whether someone talks).
-    Block(bool),
+    /// dictation's words say whether someone talks), and its samples.
+    Block(bool, Vec<f32>),
     /// An utterance between pauses: a short one (a phrase said on its own),
     /// or any while a send phrase could follow; its clip, for the transcript;
     /// for a short one every frame from it on, for the dictation it may
@@ -221,7 +221,7 @@ fn hear(
             recent.extend(frame.iter().copied());
             recent.drain(..recent.len().saturating_sub(KEPT));
             let loud = rms(&frame) >= silence_rms * LOUD;
-            if heard.send(Heard::Block(loud)).is_err() {
+            if heard.send(Heard::Block(loud, frame.clone())).is_err() {
                 return;
             }
             vad.accept_waveform(&frame);

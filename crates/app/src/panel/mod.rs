@@ -110,9 +110,9 @@ pub struct Panel {
     /// When hands-free's send phrase last pressed Return: a dictation it
     /// sent offers no rewrite (nothing left to rewrite).
     sent: Mutex<Option<std::time::Instant>>,
-    /// A box listens for a fix's instruction; and it was closed meanwhile
-    /// (Esc, its x): the instruction still coming asks nothing.
-    fix_listening: std::sync::atomic::AtomicBool,
+    /// A box listens for a fix's instruction (its Done, if any, ends it); and
+    /// it was closed meanwhile (Esc, its x): the instruction still coming asks nothing.
+    fix_listening: Mutex<Option<Option<blitznir::hands::Done>>>,
     fix_dropped: std::sync::atomic::AtomicBool,
 }
 

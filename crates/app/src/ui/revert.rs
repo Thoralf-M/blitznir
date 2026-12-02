@@ -60,6 +60,10 @@ pub fn config(panel: Arc<Panel>, shown: Shown, at: Rect) -> WindowConfig {
         .with_app_id(crate::APP_ID)
         .with_size(at.w, at.h)
         .with_decorations(false)
+        // see-through: the box draws its own rounded corners, as the
+        // panel's window and its cards have (a bare window's are square)
+        .with_transparency(true)
+        .with_background(Color::TRANSPARENT)
         .with_resizable(false)
         .with_window_attributes(move |attrs, _| {
             let attrs = attrs
@@ -129,6 +133,7 @@ pub fn app(panel: Arc<Panel>, shown: Shown) -> Element {
     rect()
         .expanded()
         .background(super::glow::wash(&p, super::glow::BOX))
+        .corner_radius(super::theme::CARD_RADIUS)
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
@@ -161,24 +166,31 @@ fn top(p: &Palette, panel: &Arc<Panel>, kind: BoxKind, title: &str) -> Element {
         .child(rect().width(Size::flex(1.0)).child(head(p, title)))
         .child(super::countdown::Countdown {
             total: crate::panel::box_time(kind, false),
+            from: None,
         })
         .child(close)
         .into_element()
 }
 
-/// The Translate button on a mouse selection: the whole box.
+/// The Translate button on a mouse selection, and its close: the whole box.
 fn pick(p: &Palette, panel: Arc<Panel>) -> Element {
     let b = button(p, Look::Plain)
         .padding(LABEL_PAD)
         .child(label().text("Translate"));
+    let closes = panel.clone();
+    let close = icon_button(p, icons::X, "Close", true, move |_| closes.keep_rewrite());
     rect()
         .expanded()
         .background(super::glow::wash(p, super::glow::BOX))
+        .corner_radius(super::theme::CARD_RADIUS)
         .color(p.fg)
         .font_size(font::CAPTION)
         .border(Border::new().fill(p.line).width(1.0))
         .center()
+        .horizontal()
+        .spacing(2.0)
         .child(pressable(b, move |_| panel.translate_picked()))
+        .child(close)
         .into_element()
 }
 

@@ -1,0 +1,5 @@
+[env]
+# wavekat-turn's build script embeds Smart Turn (8 MB, downloaded at build
+# time) unless given a file: an empty one, as Blitznir downloads the model
+# at run time like its others (turn.rs) and never uses the embedded copy
+PIPECAT_SMARTTURN_MODEL_PATH = { value = "crates/shared/smart-turn-none.onnx", relative = true }

@@ -35,6 +35,8 @@ const OFFER: Duration = Duration::from_secs(8);
 const PICK_FOR: Duration = Duration::from_secs(5);
 /// After ⌘⇧4 and the like, clicks are the screenshot's for this long.
 const SHOT: Duration = Duration::from_secs(20);
+/// A region screenshot's drag, which a box ending by its time would leave.
+const SHOT_DRAG: Duration = Duration::from_secs(5);
 /// The open offer.
 pub struct Offer {
     pub(super) id: u64,
@@ -210,6 +212,11 @@ impl Panel {
         let me = self.me.clone();
         let timer = move || {
             thread::sleep(box_time(kind, fix));
+            // a screenshot being taken: the box stays in it
+            let shot = me.upgrade().and_then(|me| lock(&me.revert).as_ref()?.shot);
+            if let Some(left) = shot.and_then(|t| SHOT_DRAG.checked_sub(t.elapsed())) {
+                thread::sleep(left);
+            }
             // a pressed button may still be held down: its release translates
             let held = |me: &Panel| {
                 (lock(&me.revert).as_ref()).is_some_and(|o| o.held || o.pick && o.clicked)
@@ -242,15 +249,17 @@ impl Panel {
             KeyEvent::Other | KeyEvent::FKey(_) => !o.held, // held: typed into the box
             KeyEvent::Click => {
                 let hit = self.platform.mouse().is_some_and(|m| o.frame.contains(m));
-                // nothing in the button's box to read: a press must not pin it
-                (o.held, o.clicked) = (o.held || hit && !o.pick, hit); // outside: another app's
-
+                // a screenshot's drag that starts on the box pins nothing either
                 let shooting = o.shot.is_some_and(|t| t.elapsed() < SHOT);
+                // nothing in the button's box to read: a press must not pin it
+                (o.held, o.clicked) = (o.held || hit && !o.pick && !shooting, hit); // outside: another app's
+
                 !hit && !shooting
             }
-            // a screenshot of the box: it stays, through the region's drag
+            // a screenshot of the box: it stays through the region's drag
+            // (time_box), then ends as ever; held, it stayed for good at "0 s"
             KeyEvent::Screenshot => {
-                (o.held, o.shot) = (true, Some(Instant::now()));
+                o.shot = Some(Instant::now());
                 false
             }
             KeyEvent::Modifier { .. } | KeyEvent::Reset | KeyEvent::Selected => false,
@@ -280,7 +289,7 @@ impl Panel {
         if let Some(Some(fix)) = o.fix {
             self.drop_fix(Some(fix)); // gone unanswered: cancelled
         }
-        if o.fix == Some(None) && self.fix_listening.load(std::sync::atomic::Ordering::SeqCst) {
+        if o.fix == Some(None) && lock(&self.fix_listening).is_some() {
             self.fix_dropped
                 .store(true, std::sync::atomic::Ordering::SeqCst);
         }
