@@ -170,7 +170,11 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
     key(&mut t, NamedKey::Escape, false);
     assert!(!bar(&t), "Esc closes it");
     command(&mut t, "c", false);
-    wait_for("the match copied", || !platform.clipboard().is_empty());
+    // the UI must run to copy: a bare wait never let it on the CI's slower Mac
+    wait_for("the match copied", || {
+        settle(&mut t);
+        !platform.clipboard().is_empty()
+    });
     assert_eq!(platform.clipboard(), "Atomic", "the keys back in the chat");
     command(&mut t, "f", false);
     t.write_text("zzq");
@@ -320,7 +324,10 @@ pub fn a_folded_thinking_trace_with_a_match_opens_marked(proxy: &LaunchProxy) {
     key(&mut t, NamedKey::Enter, false);
     key(&mut t, NamedKey::Escape, false);
     command(&mut t, "c", false);
-    wait_for("the match copied", || !platform.clipboard().is_empty());
+    wait_for("the match copied", || {
+        settle(&mut t);
+        !platform.clipboard().is_empty()
+    });
     assert_eq!(
         platform.clipboard(),
         "Atomic",
