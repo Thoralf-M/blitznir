@@ -241,6 +241,10 @@ pub struct View {
     pub pending: Option<(String, Vec<Shot>)>,
     /// Whether the band showed a chat before a Recent row was opened: Esc goes back there.
     pub before: bool,
+    /// The chat `[wake] agent` opened: it asks the agent's model.
+    pub agent: Option<String>,
+    /// When an agent turn last started: the stop phrase's command runs after.
+    pub agent_at: Option<std::time::Instant>,
     pub ui: Ui,
 }
 
@@ -257,6 +261,8 @@ impl View {
             pending: None,
             writes: false,
             before: false,
+            agent: None,
+            agent_at: None,
             composer: None,
             composer_undo: None,
             // Settings opens on the form after a start, then on the tab last left

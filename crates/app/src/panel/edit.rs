@@ -1,7 +1,7 @@
 //! Hands-free's orders to the panel: the edit phrase on a field that hides
 //! its text selects all of it and opens the rewrite on it, its instruction
-//! dictated; a send closes the dictation's rewrite box. And the tray's
-//! Hands-free switch.
+//! dictated; a send closes the dictation's rewrite box; the agent and stop
+//! phrases go to agent.rs. And the tray's Hands-free switch.
 
 use super::{Mode, Panel};
 use blitznir::hands::Order;
@@ -18,11 +18,16 @@ const FRONT_WAIT: Duration = Duration::from_secs(1);
 const SELECT_SETTLE: Duration = Duration::from_millis(150);
 
 impl Panel {
-    /// Hands-free's orders; for the edit phrase, whether the rewrite is in
-    /// front to dictate into.
+    /// Hands-free's orders; for the edit and agent phrases, whether the
+    /// rewrite or the agent's chat is in front to dictate into.
     pub fn order(self: &Arc<Self>, o: Order) -> bool {
         match o {
+            Order::Agent => self.open_agent(),
             Order::Edit => self.open_edit(),
+            Order::Stop => {
+                self.stop_agent();
+                false
+            }
             Order::Sent => {
                 self.sent_out();
                 false
@@ -49,7 +54,7 @@ impl Panel {
 
     /// Ours in front within [`FRONT_WAIT`] (Wayland says nothing of focus:
     /// the window just made has it).
-    fn wait_front(&self) -> bool {
+    pub(super) fn wait_front(&self) -> bool {
         let until = Instant::now() + FRONT_WAIT;
         while !self.window_focused() {
             if Instant::now() >= until {

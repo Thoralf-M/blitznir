@@ -1,5 +1,6 @@
 //! What hands-free does on a command: Return, the last sentence taken
-//! back, the edit phrase's rewrite opened, and spotting one said at a
+//! back, the edit phrase's rewrite or the agent's chat opened, the agent
+//! stopped, and spotting one said at a
 //! dictation's end.
 
 use super::Driver;
@@ -12,10 +13,15 @@ use std::{
 /// What hands-free asks of the app.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Order {
+    /// The agent phrase: its chat opened, in front, before the dictation
+    /// into it starts (returns once it is; false: it is not, none starts).
+    Agent,
     /// The edit phrase: all of the app in front selected and the panel's
     /// rewrite open on it, in front, before the dictation of its instruction
-    /// starts (returns once it is; false: it is not, none starts).
+    /// starts (as `Agent`).
     Edit,
+    /// The stop phrase with no dictation running: a running agent stops.
+    Stop,
     /// The send phrase pressed Return: the dictation went out, its rewrite
     /// box has nothing left to offer.
     Sent,
@@ -37,6 +43,8 @@ const BOX_CANCEL: &str = "blitz cancel";
 /// No word for this long ends a command's sentence without an utterance's
 /// end: past a breath between sentences, well short of `[wake] quiet_s`.
 const QUIET: Duration = Duration::from_millis(1500);
+/// The stop phrase's utterance follows the dictation it ended by this much at most.
+const STOPPED: Duration = Duration::from_secs(3);
 
 impl Driver {
     /// Whether ours ends in the stop phrase, or in a command said on its own
@@ -97,8 +105,10 @@ impl Driver {
     /// The edit phrase said on its own, on a field that hides its text:
     /// the panel's rewrite opens on all of it and a dictation of its
     /// instruction starts, as the wake phrase's would (`feed` has the
-    /// phrase, taken off as heard). None: it was not said.
-    pub(super) fn edit_phrase(
+    /// phrase, taken off as heard); the agent phrase opens its chat and
+    /// starts a dictation into it the same way; the stop phrase stops the
+    /// agent. None: none was said.
+    pub(super) fn agent(
         &mut self,
         text: &str,
         whole: bool,
@@ -106,11 +116,22 @@ impl Driver {
         now: Instant,
     ) -> Option<Option<Act>> {
         let w = &self.on.as_ref()?.0;
-        if !whole || w.edit.trim().is_empty() || !is_command(text, &w.edit) {
+        let opens = [(Order::Agent, &w.agent), (Order::Edit, &w.edit)];
+        let opens = (opens.into_iter())
+            .find(|(_, p)| !p.trim().is_empty() && is_command(text, p))
+            .map(|(o, _)| o);
+        if !whole || !(opens.is_some() || is_command(text, &w.stop)) {
             return None;
         }
-        log::info!("wake: edit phrase in {text:?}");
-        if !(self.order)(Order::Edit) {
+        let Some(order) = opens else {
+            if !self.just_stopped(now) {
+                log::info!("wake: stop phrase in {text:?}, no dictation: the agent stops");
+                (self.order)(Order::Stop);
+            }
+            return Some(None);
+        };
+        log::info!("wake: {order:?} phrase in {text:?}");
+        if !(self.order)(order) {
             log::info!("wake: its window is not in front: no dictation");
             return Some(None);
         }
@@ -118,6 +139,35 @@ impl Driver {
         // as the wake phrase's: its words' letters, taken off the dictation
         self.heard = blitznir_core::wake::heard_whole(text);
         Some(self.listener.hit(Kind::Wake, now))
+    }
+
+    /// The spotter's stop phrase with no dictation running: a running agent
+    /// stops (its utterance may say so too: twice is once). Not checked by the speech
+    /// model: its clip of a clear "Blitz stop." read "Let's stop.", and a
+    /// stop heard wrongly costs at most an agent's turn.
+    pub(super) fn stop_agent(&self) -> Option<Act> {
+        if self.just_stopped(Instant::now()) {
+            return None;
+        }
+        log::info!("wake: stop phrase, no dictation: an agent stops");
+        (self.order)(Order::Stop);
+        None
+    }
+
+    /// The press that ends a dictation; `said`: the stop phrase ended it.
+    pub(super) fn press_stop(&mut self, said: bool, now: Instant) {
+        self.stopped = said.then_some(now);
+        self.dictator.press(true);
+    }
+
+    /// The stop phrase that just ended a dictation, heard once more.
+    fn just_stopped(&self, now: Instant) -> bool {
+        self.stopped
+            .is_some_and(|t| now.duration_since(t) < STOPPED)
+    }
+
+    pub(super) fn idle(&self) -> bool {
+        self.dictator.phase() == blitznir_core::dictation::Phase::Idle
     }
 
     /// The take-back phrase: the last sentence before the caret comes off.

@@ -146,6 +146,7 @@ pub fn run() -> Result<()> {
     thread::Builder::new()
         .name("permissions".into())
         .spawn(move || watch_permissions(&*platform, &t))?;
+    let quitting = panel.clone();
     let start = std::env::var(OPEN_PANEL).ok();
     let make = tray.clone();
     let config = LaunchConfig::new()
@@ -164,12 +165,13 @@ pub fn run() -> Result<()> {
     #[cfg(target_os = "macos")]
     platform::no_title_bar_zoom(); // the header lives in the title bar (panel/window.rs)
     launch(fonts(config));
+    quitting.quit_agent();
     log::info!("quit");
     Ok(())
 }
 
-/// Hands-free: its messages in the tray, its orders (the edit phrase, a
-/// send) to the panel (`own`, set once the panel exists).
+/// Hands-free: its messages in the tray, its orders (the edit and agent
+/// phrases, the stop phrase, a send) to the panel (`own`, set once the panel exists).
 fn hands(
     paths: &Paths,
     cfg: &Config,
@@ -273,7 +275,10 @@ fn hooks(
     let (t, d) = (tray.clone(), dictator.clone());
     let busy = move |title: Option<&'static str>| match title {
         Some(title) => t.show(title),
-        None => t.set_phase(d.phase()),
+        None => {
+            t.set_phase(d.phase());
+            t.refresh(); // a Stop it offered goes
+        }
     };
     let (d, c) = (dictator.clone(), caret.clone());
     Hooks {

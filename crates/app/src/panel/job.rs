@@ -48,7 +48,7 @@ impl Doing {
     }
 }
 
-type Work = dyn FnOnce(&Panel, &CancellationToken) -> Result<String> + Send;
+pub(super) type Work = dyn FnOnce(&Panel, &CancellationToken) -> Result<String> + Send;
 
 impl Panel {
     /// Stream updates to the window, throttled; none once the job is

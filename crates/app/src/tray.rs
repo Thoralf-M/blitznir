@@ -8,6 +8,7 @@
 //! `glib::idle_add_once` on Linux.
 
 mod icons;
+mod working;
 
 use crate::{autostart, panel::Panel};
 use blitznir::{
@@ -50,6 +51,8 @@ struct Shown {
     text: String,
     /// A flash is on screen until then.
     flash_until: Option<Instant>,
+    /// Long work with no window (an agent's turn): its title while idle.
+    working: Option<&'static str>,
 }
 
 /// What the menu shows, gathered off the tray's thread.
@@ -60,6 +63,10 @@ struct MenuData {
     undo: bool,
     /// `[wake] enabled`.
     hands: bool,
+    /// An agent's turn runs: Stop offered.
+    agent: bool,
+    /// An agent's turn is over: its answer offered.
+    result: bool,
     /// A dictation records: Stop offered (a hands-free one may not hear its stop phrase).
     recording: bool,
 }
@@ -87,6 +94,7 @@ impl Tray {
                 phase: Phase::Loading,
                 text: title(Phase::Loading).into(),
                 flash_until: None,
+                working: None,
             }),
             panel: OnceLock::new(),
             dictator: OnceLock::new(),
@@ -169,12 +177,12 @@ impl Tray {
         let recording = |p| matches!(p, Phase::Live | Phase::Batch);
         let menu = recording(shown.phase) != recording(phase);
         shown.phase = phase;
-        let flashing = shown.flash_until.is_some();
+        let (flashing, text) = (shown.flash_until.is_some(), shown.title());
         drop(shown);
         #[cfg(target_os = "linux")]
         self.on_icon(move |icon| drop(icon.set_icon(Some(state_icon(phase)))));
         if !flashing {
-            self.show(title(phase));
+            self.show(text);
         }
         if menu {
             self.refresh(); // its Stop recording comes or goes
@@ -192,9 +200,9 @@ impl Tray {
             let mut shown = lock(&me.shown);
             if shown.flash_until == Some(until) {
                 shown.flash_until = None;
-                let phase = shown.phase;
+                let text = shown.title();
                 drop(shown);
-                me.show(title(phase));
+                me.show(text);
             }
         });
     }
@@ -246,6 +254,8 @@ impl Tray {
             at_login: autostart::enabled(),
             undo: self.panel().is_some_and(|p| p.can_undo()),
             hands: self.panel().is_some_and(|p| p.hands_free()),
+            agent: self.panel().is_some_and(|p| p.agent_running()),
+            result: self.panel().is_some_and(|p| p.agent_result().is_some()),
             recording: matches!(lock(&self.shown).phase, Phase::Live | Phase::Batch),
         }
     }
@@ -273,9 +283,19 @@ impl Tray {
                     p.set_hands_free(!p.hands_free());
                 }
             }
+            "agent-result" => {
+                if let Some(p) = self.panel() {
+                    p.show_agent_result();
+                }
+            }
             "stop-recording" => {
                 if let Some(d) = self.dictator.get().and_then(Weak::upgrade) {
                     d.stop();
+                }
+            }
+            "agent-stop" => {
+                if let Some(p) = self.panel() {
+                    p.stop_agent();
                 }
             }
             "login" => {
@@ -323,6 +343,15 @@ fn fill(menu: &Menu, d: &MenuData) -> menu::Result<()> {
     }
     if d.recording {
         menu.append(&item("stop-recording".into(), "Stop recording"))?;
+        menu.append(&PredefinedMenuItem::separator())?;
+    }
+    if d.agent {
+        menu.append(&item("agent-stop".into(), "Stop computer use"))?;
+    }
+    if d.result {
+        menu.append(&item("agent-result".into(), "Show computer use result"))?;
+    }
+    if d.agent || d.result {
         menu.append(&PredefinedMenuItem::separator())?;
     }
     // the window: rewrite, translate and chat about the selection, the chats

@@ -74,7 +74,7 @@ impl Driver {
             self.scratch_back(self.listener.armed(now));
             return None;
         }
-        if let Some(act) = self.edit_phrase(&text, whole, &mut feed, now) {
+        if let Some(act) = self.agent(&text, whole, &mut feed, now) {
             return act;
         }
         if whole && is_command(&text, &w.send) {

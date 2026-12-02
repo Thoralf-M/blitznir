@@ -17,6 +17,9 @@ pub struct Wake {
     /// the box up and waiting).
     pub edit_quiet_s: f32,
     pub send_within_s: f32,
+    pub agent: String,
+    pub agent_model: String,
+    pub agent_stop: String,
 }
 
 impl Default for Wake {
@@ -37,6 +40,9 @@ impl Default for Wake {
             quiet_s: 5.0,
             edit_quiet_s: 4.0,
             send_within_s: 120.0,
+            agent: String::new(),
+            agent_model: String::new(),
+            agent_stop: String::new(),
         }
     }
 }
@@ -55,7 +61,14 @@ impl Wake {
     /// Its command phrases, while it listens: the final pass takes one off a
     /// dictation's end that nothing else did.
     pub fn commands(&self) -> Vec<String> {
-        let all = [&self.stop, &self.send, &self.scratch, &self.fix, &self.edit];
+        let all = [
+            &self.stop,
+            &self.send,
+            &self.scratch,
+            &self.fix,
+            &self.edit,
+            &self.agent,
+        ];
         match self.enabled {
             true => all
                 .into_iter()

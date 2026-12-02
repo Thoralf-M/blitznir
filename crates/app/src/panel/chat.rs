@@ -241,7 +241,11 @@ impl Panel {
 
     fn try_send(self: &Arc<Self>) -> Said {
         let cfg = self.cfg();
-        let (ep, model) = self.target(&cfg)?;
+        let agent = self.agent_target(&cfg);
+        let (ep, model) = match agent.clone() {
+            Some(t) => t?,
+            None => self.target(&cfg)?,
+        };
         let mut v = lock(&self.view);
         let typed = v.ui.composer.text.trim().to_string();
         let shots = v.ui.images.clone();
@@ -259,7 +263,11 @@ impl Panel {
             s => v.chat.context(s.unwrap_or_default()).to_string(),
         };
         if v.chat.messages.is_empty() {
-            v.chat.name = store::chat_title(&text);
+            // the agent's chats named for it: the head and the sidebar say which acts
+            let by = agent
+                .as_ref()
+                .map_or(String::new(), |_| format!("{}: ", ep.name));
+            v.chat.name = format!("{by}{}", store::chat_title(&text));
         }
         // unanswered, the turn stays in its chat, marked ([`Panel::unask`])
         let (job, cancel) = v.job.reserve(None).ok_or(BUSY)?; // free: checked under this lock
@@ -289,8 +297,9 @@ impl Panel {
         let id = chat.id.clone();
         let trace = Trace::default();
         let work = ask(chat, images, cfg, ep, model, selection, trace.clone());
+        let work = self.agent_turn(agent.is_some(), Box::new(work));
         let doing = Doing::new(Busy::Chat, "Thinking…", "Thinking…");
-        self.start(job, cancel, doing, Box::new(work), move |me, out| {
+        self.start(job, cancel, doing, work, move |me, out| {
             let a = std::mem::take(&mut *lock(&trace));
             let mut reply = message("assistant", &out, vec![]);
             (reply.thinking, reply.unthought) = (a.thinking, a.unthought);

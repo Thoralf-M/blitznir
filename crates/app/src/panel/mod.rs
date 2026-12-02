@@ -3,6 +3,7 @@
 //! core does the work (jobs, llm, store); this sequences it and keeps what
 //! the window shows in a [`view::Ui`], which the window only renders.
 
+mod agent;
 mod attach;
 mod beam_sound;
 mod chat;

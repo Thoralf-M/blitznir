@@ -19,15 +19,15 @@ double-tap, in whatever app you are typing in:
   a llama.cpp server, Ollama. With a local model nothing leaves the machine.
 - The result replaces the selection: no copy, no paste, no window switching.
 
-One native Rust app with a menu-bar icon; its windows are drawn by [Freya](https://github.com/marc2332/freya)
-(Skia). No webview, no JavaScript, no Electron.
+One native Rust app with a menu-bar icon, drawn by [Freya](https://github.com/marc2332/freya) (Skia): no webview, no Electron.
 
 ## Features
 
 - **Live dictation** types while you speak; **batch dictation** types it all when you stop.
   **Hands-free** (opt-in, mic open): "hey blitz" starts one, "blitz stop" or a pause ends it; said
-  alone, "blitz send" presses Return, "blitz delete" takes back a sentence, "blitz edit" rewrites all.
-  "blitz fix" and what to change ("delete the last 10 words"), alone or at a dictation's end, shows the edit; "confirm" applies it.
+  alone, "blitz send" presses Return, "blitz delete" takes back a sentence. "blitz edit" and what to
+  change ("delete the last 10 words") shows the edit before/after; "blitz send" or "confirm" applies it.
+  *Experimental:* `[wake] agent` hands a spoken task to a computer-use agent server such as [Hermes](https://github.com/NousResearch/hermes-agent); off by default.
 - **Rewrite every dictation** (optional prompt): the rewrite replaces what you said, and a box by
   the text offers your words back (**Revert**); in **Suggest** mode your words stay and it offers
   the rewrite; not automatic, it offers **Rewrite** at once. Two ⌘Z undo either.

@@ -113,11 +113,14 @@ impl Driver {
         // the spotter took "Blitz delete" in a fan's noise for "hey blitz": a
         // command is no wake phrase (its utterance does it, wake.rs)
         let cmds = [w.scratch.as_str(), w.send.as_str()];
-        let said_one = cmds
-            .iter()
-            .chain([&w.edit.as_str()])
-            .any(|c| is_command(&text, c));
+        let opens = [&w.agent.as_str(), &w.edit.as_str()];
+        let said_one = cmds.iter().chain(opens).any(|c| is_command(&text, c));
         let command = (said_one || command_like(&text, &cmds)) && !command_like(&text, &[&w.wake]);
+        // the spotter took "Blitz, stopp." for the wake phrase; mid-dictation
+        // it ends the dictation, never an agent (or its stop command)
+        if self.idle() && is_command(&text, &w.stop) {
+            self.stop_agent();
+        }
         let phrase = w.phrase(kind);
         let yes =
             !command && (said(&text, phrase) || kind == Kind::Wake && said_accented(&text, phrase));

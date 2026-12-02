@@ -95,6 +95,7 @@ impl Hands {
             then: None,
             fixing: fix::Fixing::default(),
             debug,
+            stopped: None,
             commanded: None,
             turn: crate::turn::EndOfTurn::new(&crate::turn::model_dir(&paths.models())),
         };
@@ -136,7 +137,8 @@ struct Driver {
     dictator: Arc<Dictator>,
     /// A short message for the tray.
     flash: Box<dyn Fn(&'static str) + Send>,
-    /// What the app does on the edit phrase, and on a send.
+    /// What the app does on the edit and agent phrases, the stop phrase
+    /// with no dictation, and a send.
     order: Box<dyn Fn(Order) -> bool + Send>,
     tx: Sender<Msg>,
     ear: Option<Ear>,
@@ -166,6 +168,9 @@ struct Driver {
     fixing: fix::Fixing,
     /// Saves what the ear heard while the debug log runs.
     debug: crate::logging::DebugLog,
+    /// When the stop phrase last ended a dictation: its utterance comes
+    /// after, and is no order to stop an agent.
+    stopped: Option<Instant>,
     /// When a send or scratch phrase at its end last ended a dictation: its
     /// utterance, closed after the dictation, is that command again.
     commanded: Option<Instant>,
@@ -243,7 +248,7 @@ impl Driver {
                         (false, _) => "pause",
                     }
                 );
-                self.dictator.press(true);
+                self.press_stop(said, now);
             }
             Some(Act::Send(to)) => self.send(to),
             _ => {}

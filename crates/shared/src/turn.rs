@@ -2,8 +2,8 @@
 //! (8M parameters, from the sound, not the transcript: intonation and
 //! a sentence cut off are heard, a misheard word does not matter). Fed the
 //! microphone's 16 kHz frames, asked once a pause starts. Anything that
-//! waits for the end of what is said can use it, as the edit box's
-//! instruction does.
+//! waits for the end of what is said can use it: the edit box's
+//! instruction now, an agent's request later.
 
 use blitznir_core::{Error, Result};
 use std::{
