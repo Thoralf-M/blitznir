@@ -85,3 +85,27 @@ fn backspaces_count_what_the_eye_sees() {
     );
     assert_eq!(backspaces("e\u{301}"), 1, "e and a combining accent");
 }
+
+#[test]
+fn a_lone_word_after_the_last_sentence_goes_and_a_sentence_stays() {
+    assert_eq!(
+        without_stray_word("It could be better. A"),
+        "It could be better."
+    );
+    assert_eq!(without_stray_word("Detected it. And "), "Detected it.");
+    assert_eq!(without_stray_word("Fine. Thanks."), "Fine. Thanks.");
+    assert_eq!(
+        without_stray_word("Fine. Thanks for it"),
+        "Fine. Thanks for it"
+    );
+    assert_eq!(
+        without_stray_word("Fine, okay"),
+        "Fine, okay",
+        "no sentence before"
+    );
+    assert_eq!(
+        without_stray_word("Fine. Okay,"),
+        "Fine. Okay,",
+        "its own punctuation"
+    );
+}

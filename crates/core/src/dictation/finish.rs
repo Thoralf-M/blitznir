@@ -75,6 +75,7 @@ impl Session<'_> {
         };
         // a stop phrase said to end it was typed with it: the final pass takes it back
         let (stop, command) = crate::lock(&self.opts.stop).clone();
+        let whole = text.trim_end().len();
         // and a missed try of it before ("…, blitz ascend send ascend. Blitz
         // send."): checked once, at the end, for the last command cut off
         let mut ended_by = (command && !stop.is_empty()).then(|| stop.clone());
@@ -103,6 +104,11 @@ impl Session<'_> {
             Some(command) => self.tidy(&text, &command, true),
             // the spotter's stop ("…take? Blitz stop blitzstopp"), or a pause
             None => self.tidy_unsure(text, (!stop.is_empty()).then_some(stop.as_str())),
+        };
+        // a cut at the end: its try's first word may stay behind, alone
+        let text = match text.trim_end().len() < whole {
+            true => crate::textproc::without_stray_word(&text).to_string(),
+            false => text,
         };
         let text = match self.opts.end_period {
             true => text,

@@ -192,5 +192,22 @@ pub fn without_end_period(text: &str) -> &str {
     }
 }
 
+/// `text` without a lone word after its last sentence, one with no
+/// punctuation of its own: what a cut at the end left of a try ("…could be
+/// better. A" after "A blitz stop" went, "…detected it. And"). A one-word
+/// sentence said ("Thanks.") has its period and stays; so does a text of
+/// one sentence.
+pub fn without_stray_word(text: &str) -> &str {
+    let t = text.trim_end();
+    let Some(end) = t.rfind(['.', '!', '?', '\n']) else {
+        return text;
+    };
+    let rest = t[end + 1..].trim();
+    match !rest.is_empty() && rest.chars().all(char::is_alphanumeric) {
+        true => &t[..=end],
+        false => text,
+    }
+}
+
 #[cfg(test)]
 mod tests;
