@@ -16,12 +16,11 @@ use std::{
 
 type Feed = Option<Receiver<Vec<f32>>>;
 
-/// The held frames serve a hit or an utterance end whole this soon after
+/// The held frames serve an utterance end or a look whole this soon after
 /// the first look (0.5 s into speech; a short utterance is ≤ 2.5 s).
 const HELD: Duration = Duration::from_secs(4);
-/// Later, they start seconds back, in what was said before the phrase: a
-/// hit late in long speech gets their last 0.8 s on, as its own tap would
-/// (the ear's BEFORE_HIT); dropped, the hit started nothing.
+/// A spotter hit, or a stale stash, gets their last 0.8 s on, as its own
+/// tap would (the ear's BEFORE_HIT); dropped, the hit started nothing.
 const BEFORE: usize = blitznir_core::segmenter::SAMPLE_RATE * 4 / 5;
 
 impl Driver {
@@ -36,11 +35,13 @@ impl Driver {
     }
 
     /// A spotter hit's frames: its own tap's, or, an early look's tap
-    /// holding the ear's one, those; only a wake phrase's (a stop hit would
-    /// hold them for nothing).
-    pub(super) fn hit_feed(&mut self, kind: Kind, feed: Feed, now: Instant) -> Feed {
+    /// holding the ear's one, those from [`BEFORE`] ago on, always: the
+    /// phrase may sit mid-speech ("… nochmal reden, hey Blitz, und …" was
+    /// typed whole, wake phrase and all, from the speech's start). Only a
+    /// wake phrase's (a stop hit would hold them for nothing).
+    pub(super) fn hit_feed(&mut self, kind: Kind, feed: Feed) -> Feed {
         match kind {
-            Kind::Wake => feed.or_else(|| self.take_early(now)),
+            Kind::Wake => feed.or_else(|| from_last(self.early.take()?.1, BEFORE)),
             _ => feed,
         }
     }

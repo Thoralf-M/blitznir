@@ -206,7 +206,7 @@ impl Driver {
             Msg::Heard(Heard::Hit(kind, clip, feed)) => {
                 let wav = self.debug.clip("hit", &clip);
                 log::debug!(target: SAID, "spotter: {kind:?} ({wav:?})");
-                self.feed = self.hit_feed(kind, feed, now);
+                self.feed = self.hit_feed(kind, feed);
                 self.heard.clear(); // its feed starts 0.8 s before the hit, not at the phrase
                 self.listener.hit(kind, now)
             }
