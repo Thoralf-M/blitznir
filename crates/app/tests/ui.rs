@@ -71,7 +71,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 112] = tests![
+const TESTS: [Test; 113] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -109,6 +109,7 @@ const TESTS: [Test; 112] = tests![
     pages::the_settings_switches_are_slim,
     pages::a_settings_help_text_can_be_selected,
     jobs::a_cancelled_batch_rewrite_puts_the_dictation_in,
+    jobs::an_open_on_nothing_selected_chats,
     suggest::a_dictation_offers_its_rewrite_on_click,
     suggest::a_suggested_rewrite_leaves_the_dictation_until_taken,
     suggest::a_suggested_batch_rewrite_pastes_the_dictation,

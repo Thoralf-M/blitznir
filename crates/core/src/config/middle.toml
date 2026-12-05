@@ -1,4 +1,4 @@
-rewrite = ["RightShift"]   # rewrite / translate / chat about the selection
+rewrite = ["RightShift"]   # rewrite / translate / chat about the selection; none: chat
 chat = []                  # open the panel straight in chat
 quick = []                 # the first [[actions]] button on the selection, no panel
 translate = []             # translate the selection in place, no panel (a web page: the panel shows it)

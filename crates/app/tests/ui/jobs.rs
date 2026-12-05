@@ -352,3 +352,20 @@ pub fn a_rewrites_images_show_in_its_history_row(proxy: &LaunchProxy) {
         "no images, no thumbnails"
     );
 }
+
+/// The open hotkey and the tray: Chat with nothing selected, Rewrite on a
+/// selection (Return then rewrites it).
+pub fn an_open_on_nothing_selected_chats(proxy: &LaunchProxy) {
+    let platform = Arc::new(FakePlatform::new());
+    let cfg = local_config(&silent_endpoint());
+    let panel = panel_over(proxy, "open-pick", &[], platform.clone(), cfg);
+    panel.open(Mode::Pick, None);
+    wait_for("the open", || panel.ui().selection.is_some());
+    assert!(panel.ui().chatting, "nothing selected: Chat");
+    *lock(&platform.selection) = Some("the waves".into());
+    panel.open(Mode::Pick, None);
+    wait_for("the second open", || {
+        panel.ui().selection.as_deref() == Some("the waves")
+    });
+    assert!(!panel.ui().chatting, "a selection: Rewrite");
+}

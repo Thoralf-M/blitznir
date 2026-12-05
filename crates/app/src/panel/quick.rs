@@ -146,11 +146,7 @@ impl Panel {
 
     /// The tray's items that open the panel.
     pub fn open_from_tray(self: &Arc<Self>, settings: bool) {
-        let mode = if settings {
-            Mode::Settings
-        } else {
-            Mode::Rewrite
-        };
+        let mode = if settings { Mode::Settings } else { Mode::Pick };
         self.open(mode, None);
     }
 }

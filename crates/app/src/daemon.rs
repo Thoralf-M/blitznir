@@ -352,7 +352,7 @@ fn hotkeys(
             match detector.feed(ev, Instant::now()) {
                 Some(Action::Live) => dictator.press(true),
                 Some(Action::Batch) => dictator.press(false),
-                Some(Action::Rewrite) => panel.open(Mode::Rewrite, None),
+                Some(Action::Rewrite) => panel.open(Mode::Pick, None),
                 Some(Action::Chat) => panel.open(Mode::Chat, None),
                 Some(Action::Quick) => panel.quick(Kind::Rewrite, None),
                 Some(Action::Translate) => panel.quick(Kind::Translate, None),
