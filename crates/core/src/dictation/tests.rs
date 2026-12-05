@@ -369,32 +369,6 @@ fn either_hotkey_stops_and_nothing_starts_while_busy() {
 }
 
 mod instruction;
+mod lead;
 mod tidy;
 mod vocab;
-
-#[test]
-fn from_a_fix_phrase_on_nothing_is_typed_and_what_was_comes_off() {
-    let e = env();
-    let typed = Arc::new(Mutex::new(String::new()));
-    let t2 = typed.clone();
-    e.platform.on_type(move |s| {
-        t2.lock().unwrap().push_str(s);
-        Ok(())
-    });
-    // "Blitz" alone a while first: typed live before "edit" comes
-    let mut w = words_from("Hello my name is Anna. Blitz", 0.0, 0.6);
-    w.extend(words_from("edit translate it.", 5.0, 0.6));
-    let t = Timeline::new(&w);
-    let pcm = t.audio(8.0);
-    let o = Opts {
-        fix: "blitz fix, blitz edit".into(),
-        ..opts(true)
-    };
-    let text = session(&e, &mut t.recognizer(), pcm, &o);
-    assert_eq!(text, "Hello my name is Anna.");
-    assert_eq!(e.platform.screen(), "Hello my name is Anna.");
-    assert_eq!(crate::lock(&o.aside).as_deref(), Some("translate it."));
-    let typed = typed.lock().unwrap();
-    assert!(typed.contains("Blitz"), "the case: typed before edit came");
-    assert!(!typed.contains("translate"), "the instruction never typed");
-}

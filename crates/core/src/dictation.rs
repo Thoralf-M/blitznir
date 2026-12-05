@@ -175,7 +175,12 @@ pub fn run(
         store,
         opts,
         seg: Segmenter::new(opts.seg),
-        typer: Typer::default(),
+        // the field's last character, read once: a word there gets a space first
+        typer: Typer::after(
+            platform
+                .text_before_caret(&platform.focused_app())
+                .as_deref(),
+        ),
         heard: String::new(),
         typing_live: opts.live,
         words: 0,

@@ -17,12 +17,32 @@ const MAX_CORRECTION: usize = 30;
 pub(super) struct Typer {
     pub(super) typed: String,
     last: Option<Instant>,
+    /// Typed once before the first text, never counted in `typed`: a space
+    /// when the field ends in a word ("und" + "Es ist" came out "undEs"),
+    /// so no correction, final pass or revert ever takes it back.
+    lead: &'static str,
 }
 
 impl Typer {
+    /// A typer for a field whose text before the caret is `before`.
+    pub(super) fn after(before: Option<&str>) -> Self {
+        let joins = |c: char| c.is_alphanumeric() || ".,;:!?)]}\"'”»…%".contains(c);
+        let lead = match before.and_then(|b| b.chars().last()) {
+            Some(c) if joins(c) => " ",
+            _ => "",
+        };
+        Typer {
+            lead,
+            ..Typer::default()
+        }
+    }
+
     pub(super) fn update(&mut self, p: &dyn Platform, target: &str) -> Result<()> {
         if target == self.typed {
             return Ok(());
+        }
+        if self.typed.is_empty() && !target.is_empty() && !self.lead.is_empty() {
+            p.type_text(std::mem::take(&mut self.lead))?;
         }
         let (back, text) = typing_diff(&self.typed, target);
         if back > 0 {
