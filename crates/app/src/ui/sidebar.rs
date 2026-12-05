@@ -366,7 +366,8 @@ impl Component for Sidebar {
                 .child(section(dict, "Dictations", said.len(), said_all))
                 .maybe_child(shows[0].then(|| list(said_rows, 0)))
                 .child(section(repl, "Replacements", replaced.len(), replaced_all))
-                .maybe_child(shows[1].then(|| list(replaced_rows, 1)));
+                .maybe_child(shows[1].then(|| list(replaced_rows, 1)))
+                .child(super::command_log::row(&p, &panel));
             steps.history(&seq, lists)
         });
         // the chats take the room; History waits at the bottom

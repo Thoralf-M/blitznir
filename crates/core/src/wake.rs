@@ -155,10 +155,11 @@ impl Wake {
 pub use fix::{CANCEL, CONFIRM, find_fix, fix_instruction, ours_in, phrase_only, shows, split_fix};
 pub use leftover::{leftover_command, spelt, strip_leftover};
 pub use reply::{Reply, box_reply};
+pub use sound::opens;
 pub use text::{
     command_like, command_tail, command_tail_loose, command_tail_quiet, drop_last_sentence,
-    heard_whole, is_command, said, said_accented, said_accented_alone, said_apart, said_last,
-    said_prefix, strip_from, strip_head, strip_tail,
+    drop_tries, head_like, heard_whole, hey_first, is_command, said, said_accented,
+    said_accented_alone, said_apart, said_last, said_prefix, strip_from, strip_head, strip_tail,
 };
 
 /// What the listener asks the app to do.
@@ -194,6 +195,9 @@ enum State {
         until: Instant,
     },
 }
+
+/// The more a wake-started dictation waits before its first word.
+const FIRST_WORD: Duration = Duration::from_secs(1);
 
 /// From what the spotter hears and whether words still come, to what the app
 /// does. The app tells it when a dictation starts and ends.
@@ -251,13 +255,14 @@ impl Listener {
                 } else {
                     (quiet.or(Some(now)), heard)
                 };
-                // before the first word, twice as long: a breath after the wake phrase
+                // before the first word a second longer: a breath after the wake
+                // phrase (twice as long kept a dictation nobody spoke into 10 s)
                 let pause = if self.editing {
                     self.edit_quiet
                 } else {
                     self.quiet
                 };
-                let wait = if heard { pause } else { pause * 2 };
+                let wait = if heard { pause } else { pause + FIRST_WORD };
                 let ends = wake
                     && ((!loud && quiet_for(quiet) >= wait)
                         || now.saturating_duration_since(since) >= LONGEST);

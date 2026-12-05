@@ -4,6 +4,7 @@
 
 mod clip;
 mod control;
+mod grants;
 mod keymap;
 mod keys;
 mod pipe;
@@ -11,6 +12,7 @@ mod portal;
 mod scheme;
 mod seat;
 mod typing;
+mod volume;
 
 use blitznir_core::{
     Error, Result,
@@ -18,6 +20,8 @@ use blitznir_core::{
     lock,
     platform::{Bounds, CopyToken, Focus, KeyEvent, Platform, Rect},
 };
+use grants::INPUT_HELP;
+pub use grants::{PERMISSIONS, permission_help};
 use std::{
     path::Path,
     sync::{Mutex, mpsc::Sender},
@@ -25,21 +29,6 @@ use std::{
     time::{Duration, Instant},
 };
 use typing::{Keyboard, Run};
-
-const INPUT_GROUP: &str = "input group";
-const UINPUT: &str = "uinput access";
-const TRAY_HOST: &str = "AppIndicator extension";
-
-/// What `missing_permissions` can report, for `--check`.
-pub const PERMISSIONS: &[&str] = &[INPUT_GROUP, UINPUT, TRAY_HOST];
-
-/// Nothing to open on Linux: scripts/install-linux.sh fixes all three.
-pub fn permission_help(_name: &str) -> Option<&'static str> {
-    None
-}
-
-const INPUT_HELP: &str = "cannot read /dev/input: add yourself to the input group \
-     (scripts/install-linux.sh does), then log out and back in";
 
 /// The compositor gives focus back to the previous window once the panel
 /// hides, in about this long (measured on GNOME).
@@ -102,7 +91,7 @@ impl Linux {
 
     /// `send` (paste_keys, undo_keys) once the focus is back where it was;
     /// false: no keyboard.
-    fn shortcut(&self, send: fn(&mut Keyboard) -> std::io::Result<()>) -> Result<bool> {
+    fn shortcut(&self, send: impl FnOnce(&mut Keyboard) -> std::io::Result<()>) -> Result<bool> {
         if lock(&self.keyboard).is_none() {
             return Ok(false);
         }
@@ -348,6 +337,26 @@ impl Platform for Linux {
         self.shortcut(Keyboard::alt_tab)
     }
 
+    fn output_volume(&self) -> Option<f32> {
+        volume::get()
+    }
+
+    fn set_output_volume(&self, volume: f32) -> Result<bool> {
+        volume::set(volume)
+    }
+
+    fn places(&self) -> blitznir_core::places::Places {
+        blitznir_core::places::Places::default() // Wayland names no other app's windows
+    }
+
+    fn go_to(&self, place: &blitznir_core::places::Place) -> Result<bool> {
+        match place {
+            blitznir_core::places::Place::Step(s) => self.shortcut(|kb| kb.tab_step(*s)),
+            blitznir_core::places::Place::Press(k) => self.shortcut(|kb| kb.press(*k)),
+            _ => Ok(false),
+        }
+    }
+
     fn watch_pinch(&self, _on: Box<dyn Fn(f32)>) -> Box<dyn std::any::Any> {
         Box::new(()) // winit reports no pinch on Linux
     }
@@ -377,16 +386,6 @@ impl Platform for Linux {
     }
 
     fn missing_permissions(&self) -> Vec<&'static str> {
-        let missing = [
-            keys::input_denied(),
-            lock(&self.keyboard).is_none(),
-            !clip::tray_host(),
-        ];
-        PERMISSIONS
-            .iter()
-            .zip(missing)
-            .filter(|(_, m)| *m)
-            .map(|(name, _)| *name)
-            .collect()
+        grants::missing(lock(&self.keyboard).is_none())
     }
 }

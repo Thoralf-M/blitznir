@@ -298,7 +298,7 @@ fn listen(args: &[String]) -> Result<()> {
     let send = move |n| drop(tx.send(n));
     let d = Dictator::new(target.clone(), store, cfg.clone(), Source::Mic, send);
     d.ready(Box::new(rec));
-    let flash = |m| log::info!("flash: {m}");
+    let flash = |m: &str| log::info!("flash: {m}");
     let order = |o| {
         log::info!("order: {o:?}");
         false // no panel here

@@ -5,7 +5,9 @@
 //! both run it.
 
 mod commands;
+mod duck;
 mod ear;
+mod early;
 mod edit_end;
 mod fix;
 mod utterance;
@@ -70,11 +72,15 @@ impl Hands {
         platform: Arc<dyn Platform>,
         dictator: Arc<Dictator>,
         (source, debug): (Source, crate::logging::DebugLog),
-        flash: impl Fn(&'static str) + Send + 'static,
+        flash: impl Fn(&str) + Send + 'static,
         order: impl Fn(Order) -> bool + Send + 'static,
     ) -> std::io::Result<Arc<Hands>> {
         let (tx, rx) = mpsc::channel();
+        // the volume a ducked dictation found, kept until it is back
+        let ducked = paths.state().with_file_name("ducked-volume");
+        let ducker = duck::Ducker::start(platform.clone(), ducked);
         let mut d = Driver {
+            ducker,
             dir: wake::model_dir(paths),
             source,
             platform,
@@ -88,8 +94,10 @@ impl Hands {
             ours: false,
             woke: false,
             feed: None,
+            early: None,
             last: None,
             alone: None,
+            blitz: None,
             heard: String::new(),
             cut: None,
             then: None,
@@ -136,11 +144,13 @@ struct Driver {
     platform: Arc<dyn Platform>,
     dictator: Arc<Dictator>,
     /// A short message for the tray.
-    flash: Box<dyn Fn(&'static str) + Send>,
+    flash: Box<dyn Fn(&str) + Send>,
     /// What the app does on the edit and agent phrases, the stop phrase
     /// with no dictation, and a send.
     order: Box<dyn Fn(Order) -> bool + Send>,
     tx: Sender<Msg>,
+    /// `[wake] duck`: the volume down while a wake-started dictation runs.
+    ducker: duck::Ducker,
     ear: Option<Ear>,
     /// The `[wake]` and `[dictation] silence_rms` the ear listens with; None: off.
     on: Option<(Wake, f32)>,
@@ -151,12 +161,18 @@ struct Driver {
     woke: bool,
     /// The frames from the wake phrase just heard, for the dictation it starts.
     feed: Option<mpsc::Receiver<Vec<f32>>>,
+    /// The frames from the running utterance's start (its first early look):
+    /// a spotter hit or the short utterance's end starts from them.
+    early: Option<(Instant, mpsc::Receiver<Vec<f32>>)>,
     /// The last hands-free dictation's app and text, for "scratch that"
     /// after it ended.
     last: Option<(blitznir_core::platform::Focus, String)>,
     /// When an utterance between pauses last ended in a dictation of ours:
     /// the live text may end in a command now.
     alone: Option<Instant>,
+    /// When "blitz" was heard alone: the next utterance, soon enough, is
+    /// what follows it ("Blitz … switch to Chrome" over a breath).
+    blitz: Option<Instant>,
     /// The wake phrase as the transcript that just caught it wrote it.
     heard: String,
     /// A command said at the dictation's end: what the final pass takes off,
@@ -190,11 +206,15 @@ impl Driver {
             Msg::Heard(Heard::Hit(kind, clip, feed)) => {
                 let wav = self.debug.clip("hit", &clip);
                 log::debug!(target: SAID, "spotter: {kind:?} ({wav:?})");
-                self.feed = feed;
+                self.feed = self.hit_feed(kind, feed, now);
                 self.heard.clear(); // its feed starts 0.8 s before the hit, not at the phrase
                 self.listener.hit(kind, now)
             }
-            Msg::Heard(Heard::Utterance(c, feed, whole)) => self.utterance(&c, feed, whole, now),
+            Msg::Heard(Heard::Utterance(c, feed, whole)) => {
+                let feed = self.utterance_feed(feed, whole, now);
+                self.utterance(&c, feed, whole, now)
+            }
+            Msg::Heard(Heard::Early(c, feed)) => self.early(&c, feed, now),
             Msg::Heard(Heard::Block(loud, pcm)) => {
                 self.edit_turn(&pcm);
                 self.block(loud, now)
@@ -205,6 +225,7 @@ impl Driver {
                 None
             }
             Msg::Idle => {
+                self.ducker.back(); // one that never started has no end
                 self.listener.idle();
                 None
             }
@@ -262,12 +283,16 @@ impl Driver {
         (self.cut, self.then, self.alone) = (None, None, None);
         self.woke = std::mem::take(&mut self.ours);
         self.listener.started(self.woke, now);
+        if let Some((w, _)) = self.on.as_ref().filter(|_| self.woke) {
+            self.ducker.down(f32::from(w.duck) / 100.0);
+        }
         None
     }
 
     /// A dictation ended: a wake-started one that typed `text` arms the
     /// send phrase (and "scratch that" after it).
     fn ended(&mut self, typed: bool, text: String, now: Instant) {
+        self.ducker.back();
         let arm = std::mem::take(&mut self.woke) && typed;
         let to = self.platform.focused_app();
         let asked = self.fixing.asked;

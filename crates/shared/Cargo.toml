@@ -46,6 +46,7 @@ block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "libc", "NSPasteboard", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder",
     "NSBitmapImageRep", "NSImageRep", "NSEvent", "block2", "objc2-core-foundation",
+    "NSGraphicsContext", "objc2-core-graphics",
 ] }
 objc2-application-services = { version = "0.3", default-features = false, features = [
     "std", "HIServices", "AXUIElement", "AXError", "AXValue", "libc",
@@ -56,7 +57,7 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-graphics = { version = "0.3", default-features = false, features = [
     "std", "CGEvent", "CGEventTypes", "CGEventSource", "CGRemoteOperation", "CGWindow",
 ] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSDictionary", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSDictionary", "NSUserDefaults", "NSGeometry"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # X11 CLIPBOARD (XWayland on GNOME): the only candidate for setting the

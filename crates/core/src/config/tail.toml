@@ -28,8 +28,13 @@ edit = "blitz edit, blitz fix"   # then an instruction ("delete the last 10 word
                            # text: selects all and opens the rewrite
 close = "blitz close"      # said on its own or at a dictation's end: Blitznir's panel and boxes hide
 switch = "blitz switch"    # said on its own: the app before in front (⌘Tab, Linux Alt+Tab)
-quiet_s = 5.0
-edit_quiet_s = 4.0         # the pause that ends an edit's instruction (the edit box)
+help = "blitz help"        # said on its own: a note at the top lists what can be said
+goto = "blitz"             # then a place, said on its own ("blitz Spotify", "blitz next tab"): the
+                           # model picked at the top right chooses among the apps and Chrome tabs
+duck = 50                  # while a dictation the wake phrase started runs, the volume goes
+                           # to this percent of itself (music masked the commands); 0 = untouched
+quiet_s = 4.0
+edit_quiet_s = 2.5         # the pause that ends an edit's instruction (the edit box)
 send_within_s = 120.0
 # Experimental: an agent (a model that acts on the screen itself, behind an OpenAI-compatible
 # API): `agent`, said on its own, opens a new chat on `agent_model` (an
@@ -37,7 +42,7 @@ send_within_s = 120.0
 # sends it, the panel hides while the agent works, and the stop phrase stops it.
 # Needs such a server, e.g. Hermes (github.com/NousResearch/hermes-agent) with its API server on.
 agent = ""                 # e.g. "blitz computer use"; "" = off
-agent_model = ""           # e.g. "Hermes/hermes-agent"
+agent_model = ""           # e.g. "Hermes/hermes-agent"; "Hermes/*": the model picked at the top right
 agent_stop = ""            # a shell command the stop phrase also runs (within 30 min of an
                            # agent turn), for a server that does not stop on a closed stream
 

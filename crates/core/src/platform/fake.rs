@@ -43,6 +43,11 @@ pub struct FakePlatform {
     pub selected_all_in: Mutex<Vec<Focus>>,
     /// How often `switch_app` was asked.
     pub switched: Mutex<usize>,
+    /// The output volume `output_volume` reads and `set_output_volume` sets.
+    pub volume: Mutex<Option<f32>>,
+    /// What `places` lists, and where `go_to` went.
+    pub places: Mutex<crate::places::Places>,
+    pub went: Mutex<Vec<crate::places::Place>>,
     /// Our own window is in front (the effect's overlay took the key
     /// focus): `focused_app` names no app, as macOS's leaves ours out.
     pub ours_in_front: AtomicBool,
@@ -185,6 +190,24 @@ impl Platform for FakePlatform {
 
     fn send(&self, f: &Focus) -> Result<bool> {
         lock(&self.sent_in).push(*f);
+        Ok(true)
+    }
+
+    fn output_volume(&self) -> Option<f32> {
+        *lock(&self.volume)
+    }
+
+    fn places(&self) -> crate::places::Places {
+        lock(&self.places).clone()
+    }
+
+    fn go_to(&self, place: &crate::places::Place) -> Result<bool> {
+        lock(&self.went).push(place.clone());
+        Ok(true)
+    }
+
+    fn set_output_volume(&self, volume: f32) -> Result<bool> {
+        *lock(&self.volume) = Some(volume);
         Ok(true)
     }
 

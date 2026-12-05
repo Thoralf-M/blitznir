@@ -48,7 +48,14 @@ pub fn box_reply(text: &str, (send, stop, edits): (&str, &str, &str), asked: &st
     .collect();
     let all: Vec<&str> = phrases.iter().map(|p| p.0).collect();
     let (rest, said) = command_spans(&tail, &all);
-    let alone = !rest.chars().any(char::is_alphanumeric);
+    // "Blitz confirm.": the commands' "blitz" before a bare word is no
+    // change of the edit (taken for one, it went on to the go-to, whose
+    // model pressed Return and sent the chat message unedited)
+    let head = send.split_whitespace().next().unwrap_or_default();
+    let rest_words: Vec<&str> = rest.split_whitespace().collect();
+    let only_head =
+        matches!(rest_words.as_slice(), [w] if !head.is_empty() && super::opens(w, head));
+    let alone = only_head || !rest.chars().any(char::is_alphanumeric);
     // "Blitz sent": a send by its shape, there is nothing else to say "Blitz" to here
     let misheard = !alone && command_like(&rest, &[send]);
     let last = said
@@ -95,6 +102,14 @@ mod tests {
     const EDITS: &str = "blitz edit, blitz fix";
     /// The instruction the box shows the edit of.
     const ASKED: &str = "delete everything";
+
+    #[test]
+    fn blitz_before_confirm_or_cancel_answers() {
+        let r = |t: &str| box_reply(t, ("blitz send", "blitz stop", "blitz edit"), "");
+        assert_eq!(r("Blitz confirm."), Reply::Answer(true));
+        assert_eq!(r("Blitz, cancel."), Reply::Answer(false));
+        assert_eq!(r("remove the cancel part"), Reply::Words);
+    }
 
     #[test]
     fn a_send_or_confirm_anywhere_applies_the_preview() {

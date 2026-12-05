@@ -64,7 +64,16 @@ def build(case: dict) -> Path:
         parts.append(speech * rng.uniform(0.6, 1.0))
         parts.append(np.zeros(int(pause * SR), np.float32))
     parts.append(np.zeros(int(TAIL * SR), np.float32))
-    y = room(np.concatenate(parts), rng)
+    y = np.concatenate(parts)
+    # "background": [voice, text, dB, from s]: someone else talking from
+    # then on, as words in music (the speech detector then never pauses)
+    if bg := case.get("background"):
+        voice, text, db, start = bg
+        at = int(start * SR)
+        b = drift(speak(text, voice), 1.0)
+        b = np.tile(b, (len(y) - at) // len(b) + 1)[: len(y) - at]
+        y[at:] += b / (np.abs(b).max() + 1e-9) * np.abs(y).max() * 10 ** (db / 20)
+    y = room(y, rng)
     y = np.clip(y, -1, 1)
     sf.write(path, y, SR, subtype="PCM_16")
     stamp.write_text(key)

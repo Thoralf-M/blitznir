@@ -57,6 +57,10 @@ impl Paths {
     pub fn log(&self) -> PathBuf {
         self.dir.join("blitznir.log")
     }
+    /// Hands-free's commands: what was heard and what was done.
+    pub fn commands(&self) -> PathBuf {
+        self.dir.join("commands.log")
+    }
     /// `[log] debug`'s log: what was said, quoted.
     pub fn debug_log(&self) -> PathBuf {
         self.dir.join("debug.log")

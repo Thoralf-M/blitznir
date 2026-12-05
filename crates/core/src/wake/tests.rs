@@ -111,12 +111,12 @@ fn the_wake_phrase_starts_and_the_stop_phrase_or_quiet_ends_a_dictation() {
         Some(Act::Stop { said: false }),
         "2 s"
     );
-    // before the first word it waits twice as long
+    // before the first word it waits a second longer
     let mut l = Listener::new(&wake());
     l.started(true, at(0));
     assert_eq!(l.block(false, at(0)), None);
-    assert_eq!(l.block(false, at(5000)), None);
-    assert_eq!(l.block(false, at(6000)), Some(Act::Stop { said: false }));
+    assert_eq!(l.block(false, at(3900)), None);
+    assert_eq!(l.block(false, at(4000)), Some(Act::Stop { said: false }));
     // a hotkey dictation never ends on a pause, only the stop phrase
     let mut l = Listener::new(&wake());
     l.started(false, at(0));

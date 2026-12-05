@@ -53,11 +53,7 @@ impl Panel {
                 });
                 let (to, id, text) = up.unwrap_or_else(|| {
                     let to = self.platform.focused_app();
-                    (
-                        to,
-                        None,
-                        self.platform.text_before_caret(&to).unwrap_or_default(),
-                    )
+                    (to, None, self.field_or_own(&to))
                 });
                 self.fix_working(to, (&said, &text), id, "Got it: editing\u{2026}");
                 true
@@ -90,7 +86,7 @@ impl Panel {
                     return true;
                 }
                 let to = self.platform.focused_app();
-                let field = self.platform.text_before_caret(&to).unwrap_or_default();
+                let field = self.field_or_own(&to);
                 self.fix_working(to, ("", &field), None, "Listening for what to fix…");
                 true
             }

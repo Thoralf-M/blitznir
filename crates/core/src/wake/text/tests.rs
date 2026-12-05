@@ -166,6 +166,16 @@ fn a_command_ending_a_dictation_comes_off_as_said() {
         None
     );
     assert_eq!(command_tail("send", SEND), None);
+    // said again when nothing happened: the loose match once quiet takes it
+    use super::command_tail_loose as loose;
+    assert_eq!(
+        loose("Delete. Blitz delet delete.", SCRATCH).as_deref(),
+        Some("blitz delet delete")
+    );
+    assert_eq!(
+        loose("Und Blitz delete blitzdelete delete.", SCRATCH).as_deref(),
+        Some("blitzdelete delete")
+    );
     assert_eq!(
         drop_last_sentence("Hello Anna. Meet on Tuesday."),
         Some("Hello Anna.".into())
@@ -365,3 +375,5 @@ fn a_wake_phrase_said_again_comes_off_too() {
     assert_eq!(strip_head("Hey Blitz, Blitz is fast.", w), "Blitz is fast.");
     assert_eq!(strip_head("Hey Blitz, hey you.", w), "Hey you.");
 }
+
+mod tries;

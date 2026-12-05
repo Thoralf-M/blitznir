@@ -110,7 +110,7 @@ impl Panel {
         if !cfg.wake.agent_model.is_empty() && picked == cfg.wake.agent_model {
             v.agent = Some(v.chat.id.clone());
         }
-        (v.agent.as_ref() == Some(&v.chat.id)).then(|| agent_model(cfg))
+        (v.agent.as_ref() == Some(&v.chat.id)).then(|| agent_model(cfg, &state.model))
     }
 
     /// An agent's turn (`agent`): the panel out of its way, the app it was
@@ -197,11 +197,20 @@ impl Panel {
     }
 }
 
-/// `[wake] agent_model`: an endpoint's name, a slash, its model.
-fn agent_model(cfg: &Config) -> Result<(Endpoint, String), String> {
+/// `[wake] agent_model`: an endpoint's name, a slash, its model; `*` for
+/// the model `picked` at the top right, which the agent then thinks with
+/// (it asked for one its server had unloaded: "model … not found").
+fn agent_model(cfg: &Config, picked: &str) -> Result<(Endpoint, String), String> {
     let (name, model) = (cfg.wake.agent_model.split_once('/'))
         .ok_or("[wake] agent_model: an endpoint's name, a slash, its model")?;
     let ep = (cfg.endpoints.iter().find(|e| e.name == name))
         .ok_or_else(|| format!("[wake] agent_model: no endpoint {name:?} in config.toml"))?;
+    let model = match model {
+        "*" if ep.models.iter().any(|m| m == picked) || picked.is_empty() => {
+            return Err("Pick the model the agent should think with at the top right".into());
+        }
+        "*" => picked,
+        m => m,
+    };
     Ok((ep.clone(), model.to_string()))
 }

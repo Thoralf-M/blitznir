@@ -249,6 +249,11 @@ impl Panel {
     }
 
     fn apply_fix(self: &Arc<Self>, f: Fixing, (typed, edited): (&str, &str), to: Focus) {
+        // asked in our own window (no app named): its composer, read off
+        // the view, never the window's focus (a click on the box has that)
+        if to.0.is_none() && lock(&self.view).ui.composer.text == typed {
+            return self.fix_composer(f, (typed, edited));
+        }
         let front = self.platform.focused_app(); // none: our box, clicked
         let field = self.platform.text_before_caret(&to);
         if front.0.is_some() && front != to
@@ -278,6 +283,44 @@ impl Panel {
                 self.tray.flash("Fix failed: see blitznir.log");
             }
         }
+    }
+
+    /// The composer's text while the panel shows: "blitz edit" said there
+    /// edits it (hands-free reads no other field then).
+    pub fn own_field(&self) -> Option<String> {
+        // asked only when no other app is in front; the window's own focus
+        // is no test: its boxes and the dictation's wave come and go
+        let v = lock(&self.view);
+        let (shown, text) = (v.ui.shown, v.ui.composer.text.clone());
+        drop(v);
+        log::info!(
+            "fix: own field asked: shown {shown}, {} chars",
+            text.chars().count()
+        );
+        (shown && !text.trim().is_empty()).then_some(text)
+    }
+
+    /// The text the box shows before any edit: `to`'s field, else (no app
+    /// named: our own window) the composer's.
+    pub(super) fn field_or_own(&self, to: &Focus) -> String {
+        let field = self.platform.text_before_caret(to);
+        let own = || to.0.is_none().then(|| self.own_field()).flatten();
+        field.or_else(own).unwrap_or_default()
+    }
+
+    /// A confirmed edit of the composer: set there, ⌘Z takes it back.
+    fn fix_composer(self: &Arc<Self>, f: Fixing, (typed, edited): (&str, &str)) {
+        let mut v = lock(&self.view);
+        if v.ui.composer.text != typed {
+            drop(v);
+            return self.tray.flash("Not fixed: the text changed since");
+        }
+        v.ui.composer.set(edited.to_string());
+        v.composer_undo = Some((typed.to_string(), edited.to_string()));
+        drop(v);
+        self.notify();
+        log::info!("fix: the composer edited");
+        (f.done)(edited.to_string());
     }
 
     /// The instruction typed over in the box: the same text asked again.

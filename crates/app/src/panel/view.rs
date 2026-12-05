@@ -131,6 +131,8 @@ pub struct Ui {
     pub updates: super::updates::Updates,
     /// Settings' Debug log: `[log] debug`.
     pub debug_log: bool,
+    /// The history's Command log page stands in for the band (ui/command_log.rs).
+    pub commands: bool,
     /// A hotkey field recording (form_keys.rs), and whether a key was refused.
     pub recording: Option<(super::form::Target, bool)>,
     /// None while the copy is still out.

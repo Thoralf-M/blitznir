@@ -7,7 +7,10 @@ use super::{
     sound::{bones, distance, letters, opens, sound},
 };
 use command::{command, words};
-pub use command::{command_like, command_tail, command_tail_loose, command_tail_quiet, is_command};
+pub use command::{
+    command_like, command_tail, command_tail_loose, command_tail_quiet, drop_tries, head_like,
+    is_command,
+};
 
 mod command;
 
@@ -288,12 +291,18 @@ pub fn said_accented(text: &str, setting: &str) -> bool {
 /// ("Hablit.", "Хейплет."); "Blitz." or "Plot." alone is no wake phrase.
 pub fn said_accented_alone(text: &str, setting: &str) -> bool {
     let ws = command::words(text);
-    let hey = ws.len() >= 2
-        || ws
-            .first()
-            .and_then(|w| w.chars().next())
-            .is_some_and(|c| "HhХхЭэ".contains(c));
+    let hey = ws.len() >= 2 || hey_first(text);
     hey && said_accented(text, setting)
+}
+
+/// Whether `text` opens with a word that may be the wake phrase's "hey"
+/// ("Hey", "Hablit", "Эй"): without it, "Komplitz delete.", "Ein Blitz
+/// Google Chrom." and "Blitz undo the last command." started dictations.
+pub fn hey_first(text: &str) -> bool {
+    let ws = command::words(text);
+    (ws.first()
+        .and_then(|w| w.chars().find(|c| c.is_alphabetic())))
+    .is_some_and(|c| "HhХхЭэ".contains(c))
 }
 
 /// Whether `text`, a dictation's live transcript, ends with one of

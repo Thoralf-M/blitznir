@@ -1,6 +1,5 @@
-//! Prompts and the request body of every LLM task, the language check that
-//! picks the translate direction, and the model picker's filter. Prompts live
-//! here only; `fixtures/prompts.md` holds the golden copies tests check them against.
+//! Prompts and request bodies of every LLM task (here only; golden copies in
+//! `fixtures/prompts.md`), the translate direction's check, the picker's filter.
 
 use crate::{
     config::{Config, DEFAULT_TOML, Translate},
@@ -11,6 +10,8 @@ use serde_json::{Value, json};
 mod fix;
 mod flow;
 mod german;
+mod goto;
+mod tidy;
 mod title;
 pub use fix::{FIX_PROMPT, fix_body, fix_result};
 pub use flow::{
@@ -20,15 +21,15 @@ pub use flow::{
 #[cfg(test)]
 use german::GERMAN_WORDS;
 pub use german::looks_german;
+pub use goto::{GOTO_PROMPT, goto_body, goto_pick};
+pub use tidy::{TIDY_PROMPT, TIDY_WORDS, tidy_body, tidy_cut};
 pub use title::{TITLE_MAX, TITLE_PROMPT, clean_title, title_body};
 
 /// Room reserved for a reasoning preamble, on top of what the answer needs.
 /// Many models reason before answering and cannot be talked out of it — LM
-/// Studio's MLX engine ignores `enable_thinking: false` — and they spend that
-/// budget in `reasoning_content`. If max_tokens only covers the answer, the run
-/// ends mid-thought and `content` comes back EMPTY: measured, only 1
-/// of 10 reasoning models could produce a cleanup (675-token budget), while 10
-/// of 10 managed it at 4096. Nearly free: max_tokens is a cap, not a target.
+/// Studio's MLX engine ignores `enable_thinking: false` — and spend it in
+/// `reasoning_content`; capped at the answer, `content` comes back EMPTY: 1 of 10
+/// reasoning models cleaned up on 675 tokens, 10 of 10 on 4096. A cap, not a target.
 pub const REASONING_HEADROOM: usize = 2048;
 
 /// The Rewrite button's prompt, and what Translate wraps its instruction
@@ -378,10 +379,9 @@ pub fn is_home(answer: &str, home: &str, text: &str) -> bool {
 
 /// Translate's instruction: home → other, anything else → home.
 pub fn translate_instruction(from_home: bool, t: &Translate) -> String {
-    let (src, dst) = if from_home {
-        (t.home.as_str(), t.other.as_str())
-    } else {
-        ("its original language", t.home.as_str())
+    let (src, dst) = match from_home {
+        true => (t.home.as_str(), t.other.as_str()),
+        false => ("its original language", t.home.as_str()),
     };
     TRANSLATE_PROMPT.replace("{src}", src).replace("{dst}", dst)
 }

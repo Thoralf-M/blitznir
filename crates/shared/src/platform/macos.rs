@@ -4,6 +4,8 @@ mod backspace;
 mod caret;
 mod focus;
 mod grants;
+mod keys;
+mod osa;
 mod pinch;
 mod tap;
 mod window;
@@ -18,6 +20,7 @@ use focus::{
 };
 pub use grants::{PERMISSIONS, permission_help};
 use grants::{may_post, request_permissions};
+use keys::{cmd_key, key_press, layout_key, post_marked};
 use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG,
     NSPasteboardTypeString, NSPasteboardTypeTIFF,
@@ -49,72 +52,6 @@ const KEY_LEFT_CMD: u16 = 55;
 /// NX_DEVICELCMDKEYMASK: a real ⌘ press sets it next to the generic flag.
 const DEVICE_LEFT_CMD: u64 = 0x08;
 pub struct Mac;
-
-fn post_marked(ev: &CGEvent, flags: CGEventFlags) {
-    CGEvent::set_flags(Some(ev), flags);
-    CGEvent::set_integer_value_field(Some(ev), CGEventField::EventSourceUserData, MARK);
-    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(ev));
-}
-
-fn key_press(code: u16) {
-    for down in [true, false] {
-        if let Some(ev) = CGEvent::new_keyboard_event(None, code, down) {
-            post_marked(&ev, CGEventFlags::empty());
-        }
-    }
-    thread::sleep(Duration::from_millis(2));
-}
-
-/// ⌘+key.
-fn cmd_key(key: u16) {
-    let cmd = CGEventFlags::MaskCommand | CGEventFlags::from_bits_retain(DEVICE_LEFT_CMD);
-    held(KEY_LEFT_CMD, cmd, key, 1);
-}
-
-/// `key` `times` over with the modifier `modifier` held, sent like a real
-/// keyboard: its own flagsChanged down, the keys with its `flags`, its up.
-/// Apps (Electron's among them) take the modifier from those, not from the
-/// key's flags alone; without the up the session state shows it held for
-/// > 2 s and the next wait for released modifiers stalls.
-fn held(modifier: u16, flags: CGEventFlags, key: u16, times: usize) {
-    wait_released(Duration::from_secs(2));
-    let post = |code, down, flags, is_modifier| {
-        if let Some(ev) = CGEvent::new_keyboard_event(None, code, down) {
-            if is_modifier {
-                CGEvent::set_type(Some(&ev), CGEventType::FlagsChanged);
-            }
-            post_marked(&ev, flags);
-        }
-    };
-    post(modifier, true, flags, true);
-    thread::sleep(Duration::from_millis(10));
-    // one burst: a pause per key showed a long selection growing (2 ms × n)
-    for _ in 0..times {
-        post(key, true, flags, false);
-        post(key, false, flags, false);
-    }
-    thread::sleep(Duration::from_millis(8));
-    post(modifier, false, CGEventFlags::empty(), true);
-    thread::sleep(Duration::from_millis(10));
-}
-
-/// The key that types `ch` on the current layout, else `ansi`: an app
-/// matches ⌘Z by the character, and a German layout has Z on the US Y key.
-/// The layout answers on the main thread only: elsewhere, an event has no
-/// characters (measured on macOS 26).
-fn layout_key(ch: char, ansi: u16) -> u16 {
-    let types = move |code: u16| {
-        let Some(ev) = CGEvent::new_keyboard_event(None, code, true) else {
-            return false;
-        };
-        let (mut buf, mut len) = ([0u16; 4], 0);
-        // SAFETY: `buf` has room for the 4 units asked for; `len` is a valid out-pointer.
-        unsafe { CGEvent::keyboard_get_unicode_string(Some(&ev), 4, &mut len, buf.as_mut_ptr()) };
-        String::from_utf16(&buf[..len as usize]).is_ok_and(|s| s.chars().eq([ch]))
-    };
-    // the letter keys are codes 0 to 50 on every Apple keyboard
-    dispatch2::run_on_main(move |_| (0..=50).find(|&c| types(c))).unwrap_or(ansi)
-}
 
 /// Re-activate `f`; false: it never came to the front.
 fn front(f: &Focus) -> bool {
@@ -170,6 +107,23 @@ fn clipboard_text() -> Option<String> {
     })
 }
 
+/// `line` (no line break) as typed characters, ≤ 16 UTF-16 units an event.
+fn type_line(line: &str) {
+    for chunk in utf16_chunks(line) {
+        for down in [true, false] {
+            let Some(ev) = CGEvent::new_keyboard_event(None, 0, down) else {
+                continue;
+            };
+            // SAFETY: pointer + length describe `chunk`, alive for the call.
+            unsafe {
+                CGEvent::keyboard_set_unicode_string(Some(&ev), chunk.len() as _, chunk.as_ptr())
+            };
+            post_marked(&ev, CGEventFlags::empty());
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
 impl Platform for Mac {
     fn listen(&self, tx: Sender<KeyEvent>) -> Result<()> {
         request_permissions();
@@ -183,22 +137,15 @@ impl Platform for Mac {
             ));
         }
         wait_released(Duration::from_secs(2));
-        for chunk in utf16_chunks(s) {
-            for down in [true, false] {
-                let Some(ev) = CGEvent::new_keyboard_event(None, 0, down) else {
-                    continue;
-                };
-                // SAFETY: pointer + length describe `chunk`, alive for the call.
-                unsafe {
-                    CGEvent::keyboard_set_unicode_string(
-                        Some(&ev),
-                        chunk.len() as _,
-                        chunk.as_ptr(),
-                    )
-                };
-                post_marked(&ev, CGEventFlags::empty());
+        // a "\n" inside a typed string is dropped or mangled (Chrome lost one
+        // of three in a line-per-word edit): each line break is a real
+        // ⇧Return, which breaks the line in editors and chat boxes alike
+        // without sending the message
+        for (i, line) in s.split('\n').enumerate() {
+            if i > 0 {
+                keys::shift_return();
             }
-            thread::sleep(Duration::from_millis(2));
+            type_line(line);
         }
         Ok(())
     }
@@ -333,6 +280,22 @@ impl Platform for Mac {
 
     fn select_all(&self, f: &Focus) -> Result<bool> {
         cmd_into(f, || layout_key('a', 0)) // 0: the ANSI A key
+    }
+
+    fn output_volume(&self) -> Option<f32> {
+        osa::volume()
+    }
+
+    fn set_output_volume(&self, volume: f32) -> Result<bool> {
+        osa::set_volume(volume)
+    }
+
+    fn places(&self) -> blitznir_core::places::Places {
+        osa::places()
+    }
+
+    fn go_to(&self, place: &blitznir_core::places::Place) -> Result<bool> {
+        osa::go_to(place)
     }
 
     /// ⌘Tab, the switcher's one step: whatever is in front, ours included.

@@ -9,6 +9,7 @@ mod answer;
 mod chat_find;
 mod chat_menu;
 mod chat_title;
+mod command_log;
 mod composer;
 mod countdown;
 mod debug_log;
@@ -27,6 +28,7 @@ mod header;
 mod icons;
 mod keys;
 mod marks;
+pub mod note;
 mod opened;
 mod primary;
 mod reasoning;
@@ -333,10 +335,12 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
             ask: fields.ask,
         }
         .into_element()
+    } else if u.commands {
+        command_log::CommandLog.into_element()
     } else {
         transcript::Band.into_element()
     };
-    let composer = (!u.settings).then_some(Composer {
+    let composer = (!u.settings && !u.commands).then_some(Composer {
         text: fields.composer,
         id: composer_id,
     });

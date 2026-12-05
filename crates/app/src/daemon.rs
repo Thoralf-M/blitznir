@@ -136,8 +136,9 @@ pub fn run() -> Result<()> {
         tray: tray.clone(),
         proxy,
     };
-    let to = (reload, hands, (debug, paths.debug_log()));
+    let to = (reload, hands, (debug.clone(), paths.debug_log()));
     let panel = Panel::new(parts, hooks(&tray, &dictator, &caret, to))?;
+    dictator.on_app(panel.tidy_hook(), debug);
     let _ = own.set(Arc::downgrade(&panel));
     tray.set_panel(&panel);
     hotkeys(&platform, &cfg, dictator.clone(), panel.clone(), reloads);
@@ -179,8 +180,12 @@ fn hands(
     dictator: &Arc<Dictator>,
     (tray, own, debug): (&Arc<Tray>, &Later<Weak<Panel>>, &DebugLog),
 ) -> Result<Arc<Hands>> {
-    let t = tray.clone();
-    let flash = move |msg| t.flash(msg);
+    let (t, to) = (tray.clone(), own.clone());
+    // the note at the top of the screen once the panel exists, else the tray
+    let flash = move |msg: &str| match to.get().and_then(Weak::upgrade) {
+        Some(p) => p.note(msg, msg.ends_with("no command")),
+        None => t.flash(msg),
+    };
     let to = own.clone();
     let order = move |o| (to.get().and_then(Weak::upgrade)).is_some_and(|p| p.order(o));
     let (p, d) = (platform.clone(), dictator.clone());
@@ -200,7 +205,8 @@ fn hands(
 /// From the fix phrase on, the words go to the fix's box: the field's wave
 /// ends then, not with the dictation.
 fn fix_to_panel(hands: &Hands, own: &Later<Weak<Panel>>, caret: &Arc<Caret>) {
-    let (own, caret) = (own.clone(), caret.clone());
+    let (own, caret, mine) = (own.clone(), caret.clone(), own.clone());
+    hands.on_own_field(move || mine.get().and_then(Weak::upgrade)?.own_field());
     hands.on_fix(move |f| {
         if matches!(f, Fix::Listening(_)) {
             caret.phase(Phase::Idle);

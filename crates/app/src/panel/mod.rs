@@ -1,7 +1,6 @@
-//! The panel's flows on Freya: open with the selection, rewrite or translate
-//! and paste back, chat, capture, the model picker and the Settings tab.
-//! core does the work (jobs, llm, store); this sequences it and keeps what
-//! the window shows in a [`view::Ui`], which the window only renders.
+//! The panel's flows on Freya: open with the selection, rewrite or translate and paste
+//! back, chat, capture, the model picker and the Settings tab. core does the work (jobs,
+//! llm, store); this sequences it and keeps what the window shows in a [`view::Ui`].
 
 mod agent;
 mod attach;
@@ -12,8 +11,10 @@ mod dictation;
 mod edit;
 mod fix;
 pub mod form;
+mod goto;
 mod history;
 mod job;
+mod note;
 mod pick;
 mod quick;
 mod revert;
@@ -63,8 +64,7 @@ pub struct Hooks {
     pub config: Box<dyn Fn(&Config) + Send + Sync>,
 }
 
-/// How an open of the panel starts: Return rewrites, Return sends, or the
-/// Settings editor (the tray's "Settings…": no ⌘C, nothing to paste back).
+/// How an open starts: Return rewrites, Return sends, or Settings (no ⌘C, nothing pasted back).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Rewrite,
@@ -102,17 +102,16 @@ pub struct Panel {
     stale: AtomicBool,
     /// The revert offer after a dictation's rewrite (revert.rs).
     revert: Mutex<Option<revert::Offer>>,
+    /// Hands-free's note (note.rs): its number and window.
+    note: Mutex<Option<(u64, WindowId)>>,
     /// The mouse selections' Translate button (pick.rs).
     pick: Mutex<pick::Seen>,
-    /// `[wake] fix`'s edit, asked or shown (fix.rs).
+    /// `[wake] fix`'s edit, asked or shown (fix.rs), and what was said after its phrase so far.
     fixing: Mutex<Option<fix::Fixing>>,
-    /// What was said after the fix phrase so far, for its box's field.
     fix_said: Mutex<String>,
-    /// When hands-free's send phrase last pressed Return: a dictation it
-    /// sent offers no rewrite (nothing left to rewrite).
+    /// When hands-free's send phrase last pressed Return: no rewrite offered.
     sent: Mutex<Option<std::time::Instant>>,
-    /// A box listens for a fix's instruction (its Done, if any, ends it); and
-    /// it was closed meanwhile (Esc, its x): the instruction still coming asks nothing.
+    /// A box listens for a fix's instruction (its Done ends it); closed meanwhile: it asks nothing.
     fix_listening: Mutex<Option<Option<blitznir::hands::Done>>>,
     fix_dropped: std::sync::atomic::AtomicBool,
 }
@@ -185,6 +184,7 @@ impl Panel {
             edits: AtomicU64::new(0),
             stale: AtomicBool::new(false),
             revert: Mutex::new(None),
+            note: Mutex::new(None),
             pick: Mutex::default(),
             fixing: Mutex::new(None),
             fix_said: Mutex::default(),

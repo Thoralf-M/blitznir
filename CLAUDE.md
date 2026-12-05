@@ -65,6 +65,8 @@ frame (glows are images made once); ≤ 30 fps while something moves, 10 idle, n
   in the hidden panel's place, for Esc, and never at the paste.
 - The revert box (`[dictation] revert`, panel/revert.rs + ui/revert.rs): the one window over the
   user's app; shown without key focus, gone at the first key or click outside it.
+- Hands-free's note (panel/note.rs + ui/note.rs): a second box, at the top of the screen, never
+  active, what was heard and done (after a miss, the phrases one can say); it ends by itself.
 - The dictation wave (`[panel] dictation_effect`, zap/caret*, macOS): under the caret line while a
   recording runs, in a line-sized, click-through, never-active window; in our own composer
   ui/dictation.rs draws it. The thinking wave (`[panel] thinking_effect`, ui/thinking.rs): in the

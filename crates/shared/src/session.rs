@@ -5,7 +5,7 @@
 use crate::audio::{self, Recorder, Source};
 use blitznir_core::{
     config::Config,
-    dictation::{self, Opts, Phase, Step},
+    dictation::{self, Opts, Phase, Step, Tidy},
     lock,
     platform::{Platform, Recognizer},
     store::Store,
@@ -95,9 +95,17 @@ pub struct Dictator {
     live: Arc<Mutex<String>>,
     /// The same with the newest hypothesis whole (`Opts::guess`).
     guess: Arc<Mutex<String>>,
+    /// The app's model check of a command-ended dictation (`Opts::tidy`),
+    /// and its debug log, which keeps each dictation's audio while it runs.
+    app: Mutex<Option<(Tidy, crate::logging::DebugLog)>>,
 }
 
 impl Dictator {
+    /// The app's [`Tidy`] and debug log: each dictation from now on gets them.
+    pub fn on_app(&self, tidy: Tidy, debug: crate::logging::DebugLog) {
+        *lock(&self.app) = Some((tidy, debug));
+    }
+
     /// Starts in [`Phase::Loading`]; [`Dictator::ready`] hands over the model.
     pub fn new(
         platform: Arc<dyn Platform>,
@@ -118,6 +126,7 @@ impl Dictator {
             said_aside: Arc::default(),
             instruct: Default::default(),
             heard_head: Mutex::default(),
+            app: Mutex::default(),
             live: Arc::default(),
             guess: Arc::default(),
             now: Mutex::new(Now {
@@ -197,12 +206,23 @@ impl Dictator {
     /// The loaded model's text for `pcm` while no dictation uses it; None:
     /// one does, or none is loaded (hands-free's check of a wake phrase).
     pub fn transcribe(&self, pcm: &[f32]) -> Option<String> {
-        if self.phase() != Phase::Idle {
+        let phase = self.phase();
+        if phase != Phase::Idle {
+            log::info!("transcribe: skipped, a session runs ({phase:?})");
             return None;
         }
         // a session that just took the model must not be waited for
-        let mut rec = self.rec.try_lock().ok()?;
-        let tokens = rec.as_mut()?.transcribe(pcm).ok()?;
+        let Ok(mut rec) = self.rec.try_lock() else {
+            log::info!("transcribe: skipped, the model is in use");
+            return None;
+        };
+        let tokens = match rec.as_mut()?.transcribe(pcm) {
+            Ok(t) => t,
+            Err(e) => {
+                log::warn!("transcribe: {e}");
+                return None;
+            }
+        };
         Some(
             tokens
                 .iter()
@@ -298,6 +318,10 @@ impl Dictator {
         let mode = if live { "live" } else { "batch" };
         log::info!("{mode} dictation started");
         let (tx, rx) = mpsc::channel();
+        let rx = match lock(&self.app).as_ref() {
+            Some((_, debug)) => debug.record("dictation", rx),
+            None => rx,
+        };
         let woken = feed.is_some();
         let recording = match feed {
             Some(feed) => audio::forward(feed, tx, stop.clone()),
@@ -339,6 +363,7 @@ impl Dictator {
         }
         opts.text = self.live.clone();
         opts.guess = self.guess.clone();
+        opts.tidy = lock(&self.app).as_ref().map(|a| a.0.clone());
         let text = match lock(&self.rec).as_mut() {
             Some(rec) => {
                 dictation::run(&rx, stop, rec.as_mut(), &*self.platform, &self.store, &opts)

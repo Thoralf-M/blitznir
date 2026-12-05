@@ -16,6 +16,15 @@ pub struct Wake {
     pub close: String,
     /// Said on its own: the app before this one in front, as ⌘Tab.
     pub switch: String,
+    /// Said on its own before a place ("blitz Spotify", "blitz next tab"):
+    /// the picked model chooses where among the apps and tabs (places.rs).
+    pub goto: String,
+    /// Said on its own: the note lists what can be said.
+    pub help: String,
+    /// While a dictation the wake phrase started runs, the system volume
+    /// goes to this percent of itself (music talking over the speaker's
+    /// commands: "Blitzstock" for "blitz stop"); 0 or 100: untouched.
+    pub duck: u8,
     pub quiet_s: f32,
     /// The pause that ends an edit's instruction (shorter: a few words,
     /// the box up and waiting).
@@ -45,8 +54,11 @@ impl Default for Wake {
             // panel hides while the agent works
             close: "blitz close".into(),
             switch: "blitz switch".into(),
-            quiet_s: 5.0,
-            edit_quiet_s: 4.0,
+            goto: "blitz".into(),
+            help: "blitz help".into(),
+            duck: 50,
+            quiet_s: 4.0,
+            edit_quiet_s: 2.5,
             send_within_s: 120.0,
             agent: String::new(),
             agent_model: String::new(),
@@ -77,6 +89,7 @@ impl Wake {
             &self.edit,
             &self.close,
             &self.switch,
+            &self.help,
             &self.agent,
         ];
         match self.enabled {
@@ -90,6 +103,9 @@ impl Wake {
     }
 
     pub(super) fn validate(&self) -> Result<(), String> {
+        if self.duck > 100 {
+            return Err(format!("[wake] duck = {}: 0 to 100 (percent)", self.duck));
+        }
         if !(1.0..=30.0).contains(&self.quiet_s) {
             return Err("wake.quiet_s must be between 1 and 30".into());
         }

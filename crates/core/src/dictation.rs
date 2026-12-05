@@ -77,6 +77,22 @@ pub struct Opts {
     /// When the live text last gained a word: hands-free ends a dictation
     /// once none came for a while (music never counts as a pause by loudness).
     pub words: Arc<Mutex<Option<Instant>>>,
+    /// A command ended it: the text without a missed try of that command
+    /// before it, by the model (`tasks::tidy_body`); None: no answer in time,
+    /// `wake::drop_tries` decides.
+    pub tidy: Option<Tidy>,
+}
+
+/// [`Opts::tidy`]: (text, the command's setting) → the text tidied.
+#[derive(Clone)]
+pub struct Tidy(pub Arc<TidyFn>);
+
+pub type TidyFn = dyn Fn(&str, &str) -> Option<String> + Send + Sync;
+
+impl std::fmt::Debug for Tidy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Tidy")
+    }
 }
 
 /// Where the app is between sessions; the tray shows it.
@@ -134,6 +150,7 @@ impl Opts {
             text: Arc::default(),
             guess: Arc::default(),
             words: Arc::default(),
+            tidy: None,
         }
     }
 }
@@ -196,6 +213,8 @@ struct Session<'a> {
 }
 
 impl Session<'_> {
+    /// `heard` without the wake phrase's end it may start with, and with
+    /// what a take-back phrase takes back.
     fn unhead(&self, heard: &str) -> String {
         match self.opts.head.is_empty() {
             true => heard.to_string(),

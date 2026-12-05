@@ -237,6 +237,22 @@ impl Platform for Wayland {
         self.inner.switch_app()
     }
 
+    fn output_volume(&self) -> Option<f32> {
+        self.inner.output_volume()
+    }
+
+    fn set_output_volume(&self, volume: f32) -> Result<bool> {
+        self.inner.set_output_volume(volume)
+    }
+
+    fn places(&self) -> blitznir_core::places::Places {
+        self.inner.places()
+    }
+
+    fn go_to(&self, place: &blitznir_core::places::Place) -> Result<bool> {
+        self.inner.go_to(place)
+    }
+
     fn show_quietly(&self) {
         self.inner.show_quietly();
     }

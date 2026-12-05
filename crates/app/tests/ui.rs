@@ -71,7 +71,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 111] = tests![
+const TESTS: [Test; 112] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -114,6 +114,7 @@ const TESTS: [Test; 111] = tests![
     suggest::a_suggested_batch_rewrite_pastes_the_dictation,
     suggest::the_box_switch_writes_the_setting,
     suggest::the_box_shows_either_text_and_the_switch,
+    look::the_note_says_what_was_heard_and_after_a_miss_what_to_say,
     suggest::the_translation_box_writes_out_only_from_a_field,
     quick::translate_in_a_field_shows_and_leaves_the_text,
     record::record_takes_the_pressed_keys_name,

@@ -9,6 +9,10 @@ use blitznir_core::{
 };
 use std::{sync::mpsc, time::Instant};
 
+/// A breath between "blitz" and its words, not a new thought (0.5 s ends
+/// an utterance; the owner's "blitz … switch to" took over a second).
+const JOIN: std::time::Duration = std::time::Duration::from_secs(3);
+
 impl Driver {
     /// A short utterance, or any while a send phrase could follow: the
     /// transcript has a phrase right where the spotter missed it (a
@@ -53,7 +57,8 @@ impl Driver {
         };
         let wav = self.debug.clip("utterance", clip);
         log::debug!(target: SAID, "utterance (whole {whole}, armed {armed}): {text:?} ({wav:?})");
-        use blitznir_core::wake::{command_like, is_command, said_apart};
+        let text = self.after_blitz(text, &w.goto, now)?;
+        use blitznir_core::wake::{is_command, said_apart};
         if self.fix(&text, whole, &mut feed) {
             if std::mem::take(&mut self.fixing.dictate) {
                 log::info!("wake: the edit phrase alone: its instruction dictated");
@@ -85,16 +90,19 @@ impl Driver {
                 false => self.send_here(&text, &w.send),
             };
         }
-        // "Blitz end.": a command misheard (or a send with nothing to send),
-        // no wake phrase: a dictation of "End" helps no one
-        let cmds = [w.scratch.as_str(), w.send.as_str()];
-        if whole && command_like(&text, &cmds) && !command_like(&text, &[&w.wake]) {
-            log::info!("wake: no command now in {text:?}");
+        if whole && self.not_the_wake(&text, &w) {
             return None;
         }
         let cmds = [&w.stop, &w.send, &w.scratch, &w.fix, &w.edit].map(String::as_str);
         let accented = || whole && blitznir_core::wake::said_accented_alone(&text, &w.wake);
-        if said_apart(&text, &w.wake, &cmds) || accented() {
+        // a long one only when it opens with the phrase: with music on, one
+        // ran 20 s and held "…the hey Blitz, the sun…" (a lyric, or the
+        // owner's earlier wake re-heard) and started a dictation into the field
+        let opens = whole || blitznir_core::wake::said_prefix(&text, &w.wake).is_some();
+        // "blitz …" alone is a command, never a dictation: the phrase's "hey"
+        // must be heard (the spotter, apart from this, hears it whole)
+        let hey = w.wake.split_whitespace().count() < 2 || blitznir_core::wake::hey_first(&text);
+        if opens && hey && (said_apart(&text, &w.wake, &cmds) || accented()) {
             log::info!("wake: wake phrase in {text:?}");
             self.feed = feed;
             // its clip goes to the dictation: the phrase comes off as written here
@@ -104,6 +112,78 @@ impl Driver {
         if armed {
             log::info!("wake: send armed, heard {text:?}: no phrase");
         }
+        if whole && blitznir_core::places::mentions(&text, &w.goto) {
+            self.no_command(&text);
+        }
         None
+    }
+
+    /// A go-to ("Blitz Spotify.", before the checks below would take it for
+    /// a misheard send, or "Blitz zu Discord." for the wake phrase without
+    /// its "hey"), or a command misheard ("Blitz end.", or a send with
+    /// nothing to send): no dictation; whether it was either.
+    fn not_the_wake(&self, text: &str, w: &blitznir_core::config::Wake) -> bool {
+        if self.goto(text, w) {
+            return true;
+        }
+        let cmds = [w.scratch.as_str(), w.send.as_str()];
+        use blitznir_core::wake::command_like;
+        let misheard = command_like(text, &cmds) && !command_like(text, &[&w.wake]);
+        if misheard {
+            log::info!("wake: no command now in {text:?}");
+            self.no_command(text);
+        }
+        misheard
+    }
+
+    /// "blitz Spotify": what follows the go-to word, said first, names a
+    /// place ("Hey blitz, …" opens with "hey": the wake phrase's); whether it did.
+    fn goto(&self, text: &str, w: &blitznir_core::config::Wake) -> bool {
+        let Some(place) = blitznir_core::places::command(text, &w.goto) else {
+            return false;
+        };
+        // an edit box's answers, never a key: "Blitz confirm." with no box
+        // went to the model, which pressed Return and sent a chat message
+        let answer = ["confirm", "cancel", "bestätigen", "abbrechen"];
+        if answer
+            .iter()
+            .any(|a| blitznir_core::wake::is_command(&place, a))
+        {
+            log::info!("wake: {text:?} answers no edit box now: nothing");
+            self.no_command(text);
+            return true;
+        }
+        log::info!("wake: go-to word in {text:?}");
+        (self.order)(super::Order::Goto(place));
+        true
+    }
+
+    /// "Blitz" said alone waits [`JOIN`] for its next words: the detector
+    /// ends an utterance at a 0.5 s pause, and a breath after "blitz" split
+    /// the command off it. None: it was that "blitz", now waiting.
+    fn after_blitz(&mut self, text: String, goto: &str, now: Instant) -> Option<String> {
+        let head = goto.split_whitespace().next().unwrap_or_default();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        if let [one] = words.as_slice()
+            && !head.is_empty()
+            && blitznir_core::wake::opens(one, head)
+        {
+            log::info!("wake: {text:?} alone: its words may follow");
+            self.blitz = Some(now);
+            return None;
+        }
+        match self.blitz.take() {
+            Some(t) if now.duration_since(t) < JOIN && !text.trim().is_empty() => {
+                log::info!("wake: {text:?} follows the \"{head}\" before it");
+                Some(format!("{head} {text}"))
+            }
+            _ => Some(text),
+        }
+    }
+
+    /// Said to us, but nothing came of it: the tray says what was heard, so
+    /// a misheard word shows as one.
+    fn no_command(&self, text: &str) {
+        (self.flash)(&format!("Heard \"{text}\": no command"));
     }
 }

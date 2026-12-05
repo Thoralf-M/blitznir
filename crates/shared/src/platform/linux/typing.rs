@@ -225,6 +225,37 @@ impl Keyboard {
     pub fn alt_tab(&mut self) -> std::io::Result<()> {
         self.chord(&[KeyCode::KEY_LEFTALT], KeyCode::KEY_TAB)
     }
+
+    /// `[wake] goto`'s presses as keys (a scroll as Page Up/Down; macOS sends arrows).
+    pub fn press(&mut self, k: blitznir_core::places::Press) -> std::io::Result<()> {
+        use blitznir_core::places::Press;
+        let ctrl = KeyCode::KEY_LEFTCTRL;
+        match k {
+            Press::PlayPause => self.chord(&[], KeyCode::KEY_PLAYPAUSE),
+            Press::NextTrack => self.chord(&[], KeyCode::KEY_NEXTSONG),
+            Press::PreviousTrack => self.chord(&[], KeyCode::KEY_PREVIOUSSONG),
+            Press::ScrollUp => self.chord(&[], KeyCode::KEY_PAGEUP),
+            Press::ScrollDown => self.chord(&[], KeyCode::KEY_PAGEDOWN),
+            Press::Top => self.chord(&[ctrl], KeyCode::KEY_HOME),
+            Press::Bottom => self.chord(&[ctrl], KeyCode::KEY_END),
+            Press::Enter => self.chord(&[], KeyCode::KEY_ENTER),
+            Press::VolumeUp => self.chord(&[], KeyCode::KEY_VOLUMEUP),
+            Press::VolumeDown => self.chord(&[], KeyCode::KEY_VOLUMEDOWN),
+            Press::Undo => self.chord(&[ctrl], KeyCode::KEY_Z),
+        }
+    }
+
+    /// `[wake] goto`'s tab steps, as browsers and editors take them.
+    pub fn tab_step(&mut self, step: blitznir_core::places::Step) -> std::io::Result<()> {
+        use blitznir_core::places::Step;
+        let (ctrl, shift) = (KeyCode::KEY_LEFTCTRL, KeyCode::KEY_LEFTSHIFT);
+        match step {
+            Step::Next => self.chord(&[ctrl], KeyCode::KEY_TAB),
+            Step::Previous => self.chord(&[ctrl, shift], KeyCode::KEY_TAB),
+            Step::First => self.chord(&[ctrl], KeyCode::KEY_1),
+            Step::Last => self.chord(&[ctrl], KeyCode::KEY_9),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -68,6 +68,9 @@ type App = Box<dyn Fn(Fix) -> bool + Send>;
 /// The driver's side of a fix.
 #[derive(Default)]
 pub(super) struct Fixing {
+    /// Our own window's field (the panel's composer) while it has the keys:
+    /// no other app is in front then, and it says its text to no one.
+    pub(super) own: Option<OwnField>,
     app: Option<App>,
     /// What Blitznir typed last: the app and the text.
     ours: Option<(Focus, String)>,
@@ -134,6 +137,25 @@ impl Hands {
         let app: App = Box::new(app);
         let _ = (self.tx).send(Msg::Run(Box::new(move |d| d.fixing.app = Some(app))));
     }
+
+    /// The app's own field ([`Fixing::own`]): "blitz edit" in its window.
+    pub fn on_own_field(&self, own: impl Fn() -> Option<String> + Send + 'static) {
+        let own: OwnField = Box::new(own);
+        let _ = (self.tx).send(Msg::Run(Box::new(move |d| d.fixing.own = Some(own))));
+    }
+}
+
+type OwnField = Box<dyn Fn() -> Option<String> + Send>;
+
+impl Driver {
+    /// The text before the caret in `to`: another app's by the platform,
+    /// ours (no app named) by the app.
+    pub(super) fn field_of(&self, to: &Focus) -> Option<String> {
+        match (to.0, &self.fixing.own) {
+            (None, Some(own)) => own().or_else(|| self.platform.text_before_caret(to)),
+            _ => self.platform.text_before_caret(to),
+        }
+    }
 }
 
 impl Driver {
@@ -199,9 +221,7 @@ impl Driver {
         // on a field that says its text (else, or with a selection, it is
         // the select-all rewrite: commands.rs)
         let says = || {
-            let field = self
-                .platform
-                .text_before_caret(&self.platform.focused_app());
+            let field = self.field_of(&self.platform.focused_app());
             field.is_some_and(|t| !t.trim().is_empty())
         };
         let found = fix_instruction(text, &w.fix_in_dictation());

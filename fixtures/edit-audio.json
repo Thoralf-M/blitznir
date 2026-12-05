@@ -70,6 +70,7 @@
     {"id": "turn-edit-dangling-de", "segments": [["anton", "Wir sehen uns morgen.", 0.1], ["anton", "Blitz edit, schreib statt morgen... ähm... übermorgen.", 0]], "trigger": true, "kept": "Wir sehen uns morgen.", "instruction": "schreib statt morgen ähm übermorgen"},
     {"id": "turn-edit-long", "segments": [["anton", "Das ist jetzt wieder ein Test.", 0.1], ["anton", "Blitz edit,", 0], ["hugh", "translate this to English but delete the first sentence and keep the second one exactly as it is.", 0]], "trigger": true, "kept": "Das ist jetzt wieder ein Test.", "instruction": "translate this to English but delete the first sentence and keep the second one exactly as it is"},
     {"id": "edit-quick", "segments": [["hugh", "This is one more test.", 0.1], ["anton", "Blitz edit delete everything.", 0]], "trigger": true, "kept": "This is one more test.", "instruction": "delete everything"},
+    {"id": "music-edit", "segments": [["hugh", "This is just a quick test.", 0.1], ["anton", "Blitz edit, make it shorter.", 4.5], ["anton", "Confirm.", 0]], "background": ["hugh", "And then we drive down to the sea, the sun is shining, we sing out loud and dance all night until the morning comes and everything begins again.", -20, 3.0], "trigger": true, "kept": "This is just a quick test.", "instruction": "make it shorter", "answer": "confirm", "dictations": 1},
     {"id": "stop-no-restart", "segments": [["hugh", "I counted my push ups today.", 0.1], ["anton", "Blitz stop.", 0.4], ["hugh", "What? It is recording again.", 0]], "trigger": false, "dictations": 1}
   ]
 }

@@ -190,7 +190,7 @@ impl Tray {
     }
 
     /// A message for [`FLASH`]; then the state's title comes back.
-    pub fn flash(self: &Arc<Self>, msg: &'static str) {
+    pub fn flash(self: &Arc<Self>, msg: &str) {
         let until = Instant::now() + FLASH;
         lock(&self.shown).flash_until = Some(until);
         self.show(msg);

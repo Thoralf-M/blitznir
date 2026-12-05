@@ -11,7 +11,7 @@ use std::{
 };
 
 /// What hands-free asks of the app.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Order {
     /// The agent phrase: its chat opened, in front, before the dictation
     /// into it starts (returns once it is; false: it is not, none starts).
@@ -27,6 +27,12 @@ pub enum Order {
     Sent,
     /// The close phrase: Blitznir's panel and boxes hide.
     Close,
+    /// `[wake] goto`: the place these words name comes to the front.
+    Goto(String),
+    /// The help phrase: the note lists what can be said.
+    Help,
+    /// "Close" said alone: the note goes, if it shows (nothing else does).
+    CloseNote,
 }
 
 /// A command said at a dictation's end, done once it is typed.
@@ -46,6 +52,9 @@ const BOX_CANCEL: &str = "blitz cancel";
 /// No word for this long ends a command's sentence without an utterance's
 /// end: past a breath between sentences, well short of `[wake] quiet_s`.
 const QUIET: Duration = Duration::from_millis(1500);
+/// How long the field may take to show a dictation's last Backspaces.
+const SETTLE_STEP: Duration = Duration::from_millis(50);
+const SETTLE_TRIES: usize = 10;
 /// The stop phrase's utterance follows the dictation it ended by this much at most.
 const STOPPED: Duration = Duration::from_secs(3);
 
@@ -94,9 +103,16 @@ impl Driver {
             (true, false) => command_tail_quiet,
             (false, _) => command_tail,
         };
+        // the scratch phrase once quiet: by ear, or heard doubled, as the
+        // owner says it again when nothing happens ("Blitz delet delete.",
+        // "blitzdelete delete." stayed typed); it only takes text back
+        let find = |setting: &str, then: &After| match (quiet, then) {
+            (true, After::Scratch) => command_tail_loose(&live, setting),
+            _ => find(&live, setting),
+        };
         let Some((tail, setting, then)) = commands
             .into_iter()
-            .find_map(|(setting, then)| find(&live, setting).map(|t| (t, setting, then)))
+            .find_map(|(setting, then)| find(setting, &then).map(|t| (t, setting, then)))
         else {
             return false;
         };
@@ -132,9 +148,19 @@ impl Driver {
             }
             return Some(None);
         }
+        if whole && is_command(text, &w.help) {
+            log::info!("wake: help phrase in {text:?}");
+            (self.order)(Order::Help);
+            return Some(None);
+        }
         if whole && is_command(text, &w.close) {
             log::info!("wake: close phrase in {text:?}");
             (self.order)(Order::Close);
+            return Some(None);
+        }
+        if whole && is_command(text, "close") {
+            log::info!("wake: \"close\" alone in {text:?}: the note goes");
+            (self.order)(Order::CloseNote);
             return Some(None);
         }
         let opens = [(Order::Agent, &w.agent), (Order::Edit, &w.edit)];
@@ -197,7 +223,7 @@ impl Driver {
         // the field's own text, typed or dictated (none while text is selected
         // in it); else, right after a dictation of ours (Linux; a field that
         // will not say), what it typed
-        let field = self.platform.text_before_caret(&to);
+        let field = self.settled_field(&to, armed);
         // a Backspace would take a selection, then more; asked only of a field
         // that did not answer: the window's (an Electron page's, an editor's
         // elsewhere in it) refused every take-back in a chat field
@@ -217,6 +243,29 @@ impl Driver {
         if self.take_back(kept) {
             (self.flash)("Scratched");
         }
+    }
+
+    /// The field's text before the caret, once it ends as the dictation
+    /// that just ended left it: read at once, the final pass's Backspaces
+    /// had not landed in VS Code yet ("…last part. Blitz delete" read, so
+    /// only "Blitz delete" came off, 7 characters of a 180 sentence).
+    fn settled_field(&self, to: &blitznir_core::platform::Focus, armed: bool) -> Option<String> {
+        let ours = (self.last.as_ref())
+            .filter(|(app, t)| armed && app == to && !t.trim().is_empty())
+            .map(|(_, t)| t.trim_end().to_string());
+        let mut field = self.field_of(to);
+        for _ in 0..SETTLE_TRIES {
+            let settled = match (&field, &ours) {
+                (Some(f), Some(o)) => f.trim_end().ends_with(o.as_str()),
+                _ => true,
+            };
+            if settled {
+                break;
+            }
+            std::thread::sleep(SETTLE_STEP);
+            field = self.field_of(to);
+        }
+        field
     }
 
     /// The last dictation's text down to `kept`, backspaced in its app if
@@ -275,6 +324,11 @@ impl Driver {
         if to.0.is_some() && self.platform.focused_app() != to {
             log::info!("wake: send phrase heard, but another app is in front: not sent");
             return;
+        }
+        // our own composer takes the final pass's Backspaces late: a Return
+        // before them sent the uncut text and left the cut one behind
+        if to.0.is_none() {
+            let _ = self.settled_field(&to, true);
         }
         match self.platform.send(&to) {
             Ok(true) => {

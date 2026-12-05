@@ -3,7 +3,7 @@
 
 use crate::wake::{
     alternatives,
-    sound::{heard_as, letters, opens, sound},
+    sound::{distance, heard_as, letters, opens, sound},
 };
 
 /// Whether an utterance said on its own is a command of `setting`: its
@@ -104,6 +104,43 @@ fn doubled(words: &[&str], setting: &str) -> Option<String> {
         })
     })
 }
+
+/// `text` (a command at its end already cut) without the tries of it said
+/// before, when the first was missed ("…the mobile run, blitz ascend send
+/// ascend" went out): everything from the first word of the last
+/// [`TRIES`] that opens as the command's first word ("blitz").
+pub fn drop_tries(text: &str, setting: &str) -> String {
+    let text = text.trim_end();
+    let heads: Vec<&str> = alternatives(setting)
+        .filter_map(|p| p.split_whitespace().next())
+        .collect();
+    let spans: Vec<(usize, &str)> = text
+        .split_whitespace()
+        .map(|w| (w.as_ptr() as usize - text.as_ptr() as usize, w))
+        .collect();
+    let from = spans.len().saturating_sub(TRIES);
+    let first = spans[from..].iter().find(|(_, w)| head_like(w, &heads));
+    match first {
+        Some(&(at, _)) => text[..at]
+            .trim_end_matches(|c: char| c.is_whitespace() || ",;:-–".contains(c))
+            .to_string(),
+        None => text.to_string(),
+    }
+}
+
+/// Whether `w` opens as one of `heads` ("blitz"), or starts within a letter
+/// of it ("glitzcent dezent" was a try too).
+pub fn head_like(w: &str, heads: &[&str]) -> bool {
+    heads.iter().any(|h| {
+        let (l, hl) = (letters(w), letters(h));
+        let n = hl.chars().count();
+        let start: String = l.chars().take(n).collect();
+        opens(w, h) || (n >= 4 && start.chars().count() == n && distance(&start, &hl) <= 1)
+    })
+}
+
+/// How far back a missed try of the command is looked for.
+const TRIES: usize = 6;
 
 pub(super) fn words(text: &str) -> Vec<&str> {
     let real = |w: &&str| w.chars().any(char::is_alphanumeric);

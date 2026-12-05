@@ -5,6 +5,8 @@
 //! idle); and their download.
 //! What a hit means is core's wake.rs.
 
+mod early;
+
 use crate::audio::{self, Source};
 use blitznir_core::{
     Error, Result,
@@ -135,6 +137,9 @@ pub enum Heard {
     /// for a short one every frame from it on, for the dictation it may
     /// start; and whether it was short, its clip all of it.
     Utterance(Vec<f32>, Option<Receiver<Vec<f32>>>, bool),
+    /// Speech still running, its start so far (early.rs); with the first
+    /// look, every frame from that start on.
+    Early(Vec<f32>, Option<Receiver<Vec<f32>>>),
 }
 
 /// What a wake phrase's check hears: the phrase and a breath around it.
@@ -186,6 +191,9 @@ const LEAD: usize = 12;
 /// ended it (a long one may start with the edit phrase, its instruction
 /// after it).
 const KEPT: usize = TALK_MAX * FRAME + LEAD * FRAME + SAMPLE_RATE;
+/// What an utterance's clip keeps after its speech: the detector's own
+/// pause (0.5 s) that ended it.
+const TAIL: usize = SAMPLE_RATE / 2;
 /// Speech this long without a pause (TV, a call) starts the detector over.
 const TALK_MAX: usize = 20 * SAMPLE_RATE / FRAME;
 
@@ -209,8 +217,13 @@ fn hear(
     let mut recent = VecDeque::with_capacity(KEPT + FRAME);
     // a wake phrase's frames on to the dictation it starts
     let mut tap = None::<Sender<Vec<f32>>>;
-    let mut fed = 0usize; // samples given to the detector, its segments' clock
+    let mut fed = 0usize; // samples given to the detector
+    // where its segments' clock starts: a reset starts it over at 0, and
+    // clips cut by the old one came out empty from then on ("Invalid input
+    // shape {0,128}" for every utterance after a long dictation)
+    let mut base = 0usize;
     let mut talking = 0usize; // frames of speech without a pause
+    let mut peek = early::Peek::default();
     for block in rx {
         pending.extend(block);
         while pending.len() >= FRAME {
@@ -229,55 +242,81 @@ fn hear(
             talking = if vad.detected() { talking + 1 } else { 0 };
             if talking > TALK_MAX {
                 vad.reset(); // nothing said alone in it
+                base = fed;
                 talking = 0;
+                // a dictation may run on the look's tap: never dropped here
+                peek.end();
+            }
+            if let Some(look) = peek.frame(talking, fed, &recent, &mut tap)
+                && heard.send(look).is_err()
+            {
+                return;
             }
             while let Some(seg) = vad.front() {
                 vad.pop();
+                peek.end(); // a look's tap: hands holds it for this one
                 let speech = usize::try_from(seg.n()).unwrap_or(0);
                 let short = speech <= SHORT * FRAME;
                 // a long one goes out too: hands checks its start for the
                 // edit phrase, and drops it unless armed
-                // from a little before its speech to now: the pause that ended it too
-                let start = usize::try_from(seg.start()).unwrap_or(0);
-                let n = (fed.saturating_sub(start) + LEAD * FRAME).min(recent.len());
-                let clip: Vec<f32> = recent.range(recent.len() - n..).copied().collect();
+                // from a little before its speech to its end and the pause after
+                // it, never to now: with music on, a segment came out late and
+                // its clip ran on over the next ones, so each said the speech
+                // before it again ("Blitz delete. Blitz edit." over and over)
+                let start = base + usize::try_from(seg.start()).unwrap_or(0);
+                let end = (start + speech + TAIL).min(fed);
+                let from = start
+                    .saturating_sub(LEAD * FRAME)
+                    .max(fed.saturating_sub(recent.len()));
+                let at = |s: usize| recent.len() - (fed - s); // a sample's place in `recent`
+                let clip: Vec<f32> = recent.range(at(from)..at(end.max(from))).copied().collect();
                 // the dictation it may start hears it too: "hey blitz, write a
                 // note" in one breath lost "write a note" (the phrase comes off
                 // the text: core's `wake::strip_head`)
                 let feed = (short && tap.is_none()).then(|| {
                     let (tx, rx) = mpsc::channel();
-                    let _ = tx.send(clip.clone());
+                    // all of it to now: the frames from now on follow it
+                    let _ = tx.send(recent.range(at(from)..).copied().collect());
                     tap = Some(tx);
                     rx
                 });
                 let _ = heard.send(Heard::Utterance(clip, feed, short));
             }
             stream.accept_waveform(rate, &frame);
-            while kws.is_ready(&stream) {
-                kws.decode(&stream);
-                let Some(hit) = kws.get_result(&stream) else {
-                    continue;
-                };
-                if let Some(kind) = Kind::of(&hit.keyword) {
-                    log::info!("wake: heard {kind:?}");
-                    // the check hears the last CLIP, as it was measured with
-                    let clip = recent
-                        .range(recent.len().saturating_sub(CLIP)..)
-                        .copied()
-                        .collect();
-                    // one at a time: a new one would cut the running dictation's
-                    let feed = (kind == Kind::Wake && tap.is_none()).then(|| {
-                        let (tx, rx) = mpsc::channel();
-                        let before = recent.len().saturating_sub(BEFORE_HIT);
-                        let _ = tx.send(recent.range(before..).copied().collect());
-                        tap = Some(tx);
-                        rx
-                    });
-                    let _ = heard.send(Heard::Hit(kind, clip, feed));
-                    kws.reset(&stream);
-                }
-            }
+            spot(kws, &stream, &recent, &mut tap, heard);
         }
+    }
+}
+
+/// The spotter's hits in what `stream` has heard so far.
+fn spot(
+    kws: &KeywordSpotter,
+    stream: &sherpa_onnx::OnlineStream,
+    recent: &VecDeque<f32>,
+    tap: &mut Option<Sender<Vec<f32>>>,
+    heard: &Sender<Heard>,
+) {
+    while kws.is_ready(stream) {
+        kws.decode(stream);
+        let Some(kind) = kws.get_result(stream).and_then(|h| Kind::of(&h.keyword)) else {
+            continue;
+        };
+        log::info!("wake: heard {kind:?}");
+        // the check hears the last CLIP, as it was measured with
+        let clip = (recent.range(recent.len().saturating_sub(CLIP)..))
+            .copied()
+            .collect();
+        // one at a time: a new one would cut the running dictation's (an
+        // early look's tap: hands starts from that one's frames)
+        let feed = (kind == Kind::Wake && tap.is_none()).then(|| {
+            let (tx, rx) = mpsc::channel();
+            let before = recent.len().saturating_sub(BEFORE_HIT);
+            let _ = tx.send(recent.range(before..).copied().collect());
+            *tap = Some(tx);
+            rx
+        });
+        let _ = heard.send(Heard::Hit(kind, clip, feed));
+        kws.reset(stream);
     }
 }
 

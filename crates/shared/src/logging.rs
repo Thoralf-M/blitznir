@@ -11,7 +11,11 @@ use std::{
     io::Write,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver},
+    },
+    thread,
 };
 
 /// The log file is emptied on start once it is bigger than this.
@@ -140,6 +144,35 @@ impl DebugLog {
     pub fn clip(&self, kind: &str, pcm: &[f32]) -> Option<String> {
         let log = (blitznir_core::lock(&self.on).as_ref()).map(|d| d.path.clone())?;
         clips::save(&clips_dir(&log), kind, pcm)
+    }
+
+    /// While it runs: `rx`'s audio passed on and kept, saved as `kind`'s
+    /// clip once it ends, so a word lost mid-dictation replays later.
+    /// Off: `rx` itself.
+    pub fn record(&self, kind: &'static str, rx: Receiver<Vec<f32>>) -> Receiver<Vec<f32>> {
+        if blitznir_core::lock(&self.on).is_none() {
+            return rx;
+        }
+        let (tx, out) = mpsc::channel();
+        let me = self.clone();
+        let keep = move || {
+            let mut all = Vec::new();
+            for chunk in rx {
+                all.extend_from_slice(&chunk);
+                if tx.send(chunk).is_err() {
+                    break; // the dictation is done reading
+                }
+            }
+            // the dictation's end waits for this channel to close: not for the write
+            drop(tx);
+            let secs = all.len() as f32 / blitznir_core::segmenter::SAMPLE_RATE as f32;
+            let wav = me.clip(kind, &all);
+            log::debug!(target: blitznir_core::SAID, "{kind} audio: {secs:.1} s ({wav:?})");
+        };
+        if let Err(e) = thread::Builder::new().name("record".into()).spawn(keep) {
+            log::warn!("{kind} audio not kept: {e}"); // its audio went with the thread
+        }
+        out
     }
 }
 

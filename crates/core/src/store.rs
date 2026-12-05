@@ -6,6 +6,7 @@ use crate::{Result, config::Paths, now_stamp};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{io::Write, os::unix::fs::OpenOptionsExt, path::Path, sync::Mutex};
 
+mod commands;
 mod data_url;
 mod history;
 mod images;

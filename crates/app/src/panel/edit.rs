@@ -34,8 +34,21 @@ impl Panel {
             }
             // "blitz close": the panel and any box away; the app keeps listening
             Order::Close => {
+                self.close_note();
                 self.end_revert(None);
                 self.hide();
+                false
+            }
+            Order::CloseNote => {
+                self.close_note();
+                false
+            }
+            Order::Help => {
+                self.help();
+                false
+            }
+            Order::Goto(words) => {
+                self.goto(words);
                 false
             }
         }

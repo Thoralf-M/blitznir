@@ -4,8 +4,32 @@
 use super::Session;
 
 impl Session<'_> {
-    /// `heard` without the wake phrase's end it may start with, and with
-    /// what a take-back phrase takes back.
+    /// `text` without a missed try of `command` at its end: the model's cut,
+    /// else, when `rule` (a command surely ended it), the rule's.
+    fn tidy(&self, text: &str, command: &str, rule: bool) -> String {
+        let by_model = self.opts.tidy.as_ref().and_then(|t| (t.0)(text, command));
+        by_model.unwrap_or_else(|| match rule {
+            true => crate::wake::drop_tries(text, command),
+            false => text.to_string(),
+        })
+    }
+
+    /// The end of a dictation no command cut: tries of any command, by the
+    /// model alone, and only with a "blitz"-like word near the end ("…nicht
+    /// klar, blitz stopp стоп stop" ended by its pause). The rule alone
+    /// would cut talk: "The blitz stopped London".
+    fn tidy_unsure(&self, text: String, stop: Option<&str>) -> String {
+        let all = match stop {
+            Some(stop) => stop.to_string(),
+            None => self.opts.commands.join(", "),
+        };
+        let cut = || crate::wake::drop_tries(&text, &all) != text.trim_end();
+        match !all.is_empty() && cut() {
+            true => self.tidy(&text, &all, false),
+            false => text,
+        }
+    }
+
     /// `stop`, said to end it, off `text`; when the final pass wrote a
     /// phrase that starts with the wake phrase's word ("blitz") otherwise,
     /// from that word on.
@@ -51,6 +75,9 @@ impl Session<'_> {
         };
         // a stop phrase said to end it was typed with it: the final pass takes it back
         let (stop, command) = crate::lock(&self.opts.stop).clone();
+        // and a missed try of it before ("…, blitz ascend send ascend. Blitz
+        // send."): checked once, at the end, for the last command cut off
+        let mut ended_by = (command && !stop.is_empty()).then(|| stop.clone());
         let text = match stop.is_empty() {
             true => text,
             false => self.strip(&text, &stop, command),
@@ -66,10 +93,16 @@ impl Session<'_> {
         let text = match crate::wake::leftover_command(&text, &self.opts.commands) {
             Some((kept, command)) => {
                 log::info!("final pass: a command left at the end came off: {command:?}");
+                ended_by = Some(command.clone());
                 *crate::lock(&self.opts.left) = Some(command);
                 kept
             }
             None => text,
+        };
+        let text = match ended_by {
+            Some(command) => self.tidy(&text, &command, true),
+            // the spotter's stop ("…take? Blitz stop blitzstopp"), or a pause
+            None => self.tidy_unsure(text, (!stop.is_empty()).then_some(stop.as_str())),
         };
         let text = match self.opts.end_period {
             true => text,

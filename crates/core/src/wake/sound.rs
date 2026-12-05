@@ -94,7 +94,7 @@ pub(super) fn distance(a: &str, b: &str) -> usize {
 
 /// A command's first word as said: within a letter, or its sound (the speech
 /// model wrote "blitz" as "Блиц" and "Плитс" for a speaker it took for Russian).
-pub(super) fn opens(said: &str, head: &str) -> bool {
+pub fn opens(said: &str, head: &str) -> bool {
     let (said, head) = (letters(said), letters(head));
     let slack = (head.chars().count() / 4).max(1);
     distance(&said, &head) <= slack || sound(&said) == sound(&head)

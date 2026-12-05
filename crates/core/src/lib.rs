@@ -18,6 +18,7 @@ pub mod markdown;
 pub mod mic_watch;
 pub mod nav;
 pub mod picture;
+pub mod places;
 pub mod platform;
 pub mod segmenter;
 pub mod sky;

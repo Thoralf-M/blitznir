@@ -221,3 +221,50 @@ fn rewrite_and_image(proxy: &LaunchProxy, name: &str, dark: bool) {
     settle(&mut t);
     shot(&mut t, &format!("look-{name}-image"));
 }
+
+/// Hands-free's note at the top of the screen (`UI_SHOTS`): a heard line, and
+/// after a miss the phrases, all inside its height.
+pub fn the_note_says_what_was_heard_and_after_a_miss_what_to_say(_proxy: &LaunchProxy) {
+    use blitznir_app::ui::note::{Note, WIDTH, app};
+    let help = vec![
+        ("hey blitz …".to_string(), "dictate"),
+        ("blitz send".to_string(), "press Return"),
+        (
+            "blitz edit …".to_string(),
+            "edit the field: \"delete the last word\"",
+        ),
+        ("blitz help".to_string(), "this list"),
+        (
+            "blitz …".to_string(),
+            "app, tab, music, scroll: \"Spotify\", \"next song\", \"runter\"",
+        ),
+    ];
+    let cases = [
+        ("note-done", "Spotify → app: Spotify", vec![]),
+        ("note-miss", "Heard \"Spotfy\": nothing open like it", help),
+    ];
+    for (name, text, help) in cases {
+        let note = Note {
+            text: text.into(),
+            help,
+            show: std::time::Duration::from_secs(20),
+        };
+        let h = note.height() as f32;
+        let shown = note.clone();
+        let (mut t, ()) = TestingRunner::new(
+            move || app(None, shown.clone()),
+            Size2D::new(WIDTH as f32, h),
+            |_| {},
+            1.0,
+        );
+        settle(&mut t);
+        shot(&mut t, name);
+        let line = label_where(&t, |l| l == text).expect("the heard line");
+        assert!(line.max_y() <= h, "{name}: its line inside");
+        for (say, _) in &note.help {
+            let quoted = format!("\u{201c}{say}\u{201d}");
+            let at = label_where(&t, |l| l == quoted).expect("a phrase");
+            assert!(at.max_y() <= h, "{name}: {say} inside");
+        }
+    }
+}

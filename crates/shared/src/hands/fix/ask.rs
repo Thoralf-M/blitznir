@@ -100,10 +100,10 @@ impl Driver {
     /// guessed at: the Backspaces could eat text it did not show.
     fn field_text(&self, to: Focus) -> Result<String, &'static str> {
         let start = Instant::now();
-        let mut last = self.platform.text_before_caret(&to);
+        let mut last = self.field_of(&to);
         while start.elapsed() < Duration::from_secs(1) {
             thread::sleep(Duration::from_millis(80));
-            let now = self.platform.text_before_caret(&to);
+            let now = self.field_of(&to);
             if now == last {
                 break;
             }
@@ -193,7 +193,7 @@ impl Driver {
         if !typed {
             return;
         }
-        let field = self.platform.text_before_caret(&to);
+        let field = self.field_of(&to);
         let prev = (self.fixing.ours.as_ref()).filter(|o| o.0 == to);
         let ours = ours_in(field.as_deref(), prev.map(|o| o.1.as_str()), text);
         self.fixing.ours = Some((to, ours));

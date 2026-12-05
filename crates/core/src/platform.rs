@@ -165,6 +165,17 @@ pub trait Platform: Send + Sync {
     /// The app before the one in front comes to the front (⌘Tab; Linux
     /// Alt+Tab). False: no keyboard to send it with.
     fn switch_app(&self) -> Result<bool>;
+    /// The system's output volume, 0 to 1; None: it has none to read (a
+    /// device without volume control).
+    fn output_volume(&self) -> Option<f32>;
+    /// Sets it (0 to 1). False: not here.
+    fn set_output_volume(&self, volume: f32) -> Result<bool>;
+    /// Where `[wake] goto` can go: the apps with a window and a browser's
+    /// tabs (macOS); Linux lists none, its tab steps still work.
+    fn places(&self) -> crate::places::Places;
+    /// Goes there: the app or tab in front, or a tab step in the window in
+    /// front (⌃Tab, ⌃⇧Tab, ⌘1, ⌘9; Linux Ctrl). False: not here.
+    fn go_to(&self, place: &crate::places::Place) -> Result<bool>;
     /// The touchpad's pinches in our windows, each as a change of scale
     /// (0.1 = 10 % larger), to `on`, on the UI thread, until the returned
     /// guard drops. macOS only: Linux's winit reports no pinch.

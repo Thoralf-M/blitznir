@@ -132,6 +132,7 @@ impl Panel {
     /// A click on Recent row `i` (of the list shown): its text in the
     /// transcript; what is typed next starts a chat about it, saved then.
     pub fn open_recent(&self, i: usize) {
+        lock(&self.view).ui.commands = false;
         let mut v = lock(&self.view);
         let Some(item) = v.ui.recent.get(i).cloned() else {
             return;
@@ -168,6 +169,7 @@ impl Panel {
 
     /// A saved chat from the sidebar, or "" for New chat.
     pub fn open_chat(&self, id: &str) {
+        lock(&self.view).ui.commands = false;
         let chat = if id.is_empty() {
             Some(Chat::new())
         } else {
