@@ -81,7 +81,7 @@ fn a_pause_cuts_once_the_segment_is_3_s_long() {
 }
 
 #[test]
-fn the_hard_cap_cuts_mid_speech_and_re_feeds_2_s() {
+fn the_hard_cap_cuts_mid_speech_and_re_feeds_from_the_last_word() {
     let text: Vec<String> = (0..34).map(|i| format!("w{i}")).collect();
     let t = timeline(&[words_from(&text.join(" "), 0.0, 0.5)]);
     let starts = Arc::new(Mutex::new(vec![]));
@@ -100,8 +100,8 @@ fn the_hard_cap_cuts_mid_speech_and_re_feeds_2_s() {
     );
     let starts = starts.lock().unwrap();
     assert!(
-        starts.iter().any(|s| (s - 13.05).abs() < 1e-3),
-        "the next segment starts 2 s back: {starts:?}"
+        starts.iter().any(|s| (s - 12.0).abs() < 1e-3),
+        "the next segment starts 1 s before w25's end (13.0 s): {starts:?}"
     );
     assert_eq!(final_text, text.join(" "));
     for (_, o) in &outs {
@@ -112,6 +112,52 @@ fn the_hard_cap_cuts_mid_speech_and_re_feeds_2_s() {
             );
         }
     }
+}
+
+/// A word spoken across the cap's cut (w26, 13.0–13.5 s, the cut at
+/// 13.05 s) is not committed, and a buffer that starts inside it hears only
+/// its end: the model drops such a fragment ("…auch anschauen blitz send"
+/// typed "anschauen", then lost it). The next segment starts where the last
+/// committed word ended, so it hears the word whole.
+#[test]
+fn a_word_across_the_cap_cut_is_heard_whole_after_it() {
+    let text: Vec<String> = (0..34).map(|i| format!("w{i}")).collect();
+    let t = timeline(&[words_from(&text.join(" "), 0.0, 0.5)]);
+    let t2 = t.clone();
+    let mut rec = FakeRecognizer::new(move |pcm| {
+        let start = Timeline::offset(pcm);
+        let begun = |w: &(String, f64, f64)| w.1 + 1e-6 < start;
+        let fragment: Vec<String> = t2
+            .words()
+            .filter(|w| begun(w))
+            .map(|w| w.0.clone())
+            .collect();
+        Ok(t2
+            .tokens(pcm)
+            .into_iter()
+            .filter(|tok| !fragment.iter().any(|f| tok.text.trim() == f))
+            .collect())
+    });
+    let (_, final_text) = run(&mut rec, &t.audio(18.0));
+    assert_eq!(final_text, text.join(" "));
+}
+
+/// Music, no new words: the model re-hears one old word just past the cut
+/// on every decode. The segment still shrinks at each cap cut and never
+/// outgrows the cap, or every tick would decode all of it.
+#[test]
+fn a_word_reheard_in_music_never_grows_the_segment() {
+    let t = Timeline::new(&[("la", 0.0, 40.0)]);
+    let longest = Arc::new(Mutex::new(0.0_f32));
+    let l2 = longest.clone();
+    let mut rec = FakeRecognizer::new(move |pcm| {
+        let mut l = l2.lock().unwrap();
+        *l = l.max(secs(pcm.len()));
+        Ok(vec![Token::new(" la", 1.1_f32.min(secs(pcm.len())))])
+    });
+    run(&mut rec, &t.audio(40.0));
+    let longest = *longest.lock().unwrap();
+    assert!(longest < CFG.max_s + 0.5, "a {longest} s segment");
 }
 
 #[test]

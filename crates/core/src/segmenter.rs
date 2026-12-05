@@ -38,6 +38,9 @@ const SEGMENT_SILENCE_MS: u32 = 500;
 const SEGMENT_MIN: usize = 3 * SAMPLE_RATE;
 /// Audio re-fed to the next segment so boundary words get context on both sides.
 const SEGMENT_OVERLAP: usize = 2 * SAMPLE_RATE;
+/// At a cap cut, audio before the last committed word's end re-fed with the
+/// next segment: its first word heard with what came before it.
+const CAP_CONTEXT: usize = SAMPLE_RATE;
 /// A trailing "." after a shorter pause than this is hesitation, not a sentence end.
 const SENTENCE_PAUSE_MS: u32 = 1200;
 
@@ -290,9 +293,37 @@ impl Segmenter {
         if changed {
             self.committed = smart_join(&self.committed, &text) + " ";
         }
-        let seed_start = len - len.min(SEGMENT_OVERLAP);
+        // at the cap the next segment starts at the last committed word's end
+        // (less CAP_CONTEXT, skipped by time): from the cut itself, a word
+        // spoken across it was heard only in part, and the model dropped the
+        // fragment ("…auch anschauen, blitz send" typed "anschauen", then
+        // lost it); a pause cut has no word across it
+        let boundary = match pause {
+            true => cut,
+            false => (self.words.iter())
+                .map(|w| w.end_s)
+                .filter(|&e| e > self.skip_s && e <= upto)
+                .reduce(f32::max)
+                .map_or(cut, |e| ((e * SAMPLE_RATE as f32) as usize).min(cut)),
+        };
+        // never from more than 2 s before the cut (a word across it started
+        // later): with music and no new words, the last word's end stays put,
+        // and the segment would outgrow the cap, each tick decoding all of it
+        let seed_start = match pause {
+            true => len - len.min(SEGMENT_OVERLAP),
+            false => {
+                (boundary.saturating_sub(CAP_CONTEXT)).max(cut.saturating_sub(2 * CAP_CONTEXT))
+            }
+        };
+        log::debug!(
+            target: crate::SAID,
+            "segment cut ({}) at {:.2} s: committed {text:?}, next from {:.2} s",
+            if pause { "pause" } else { "cap" },
+            secs(cut),
+            secs(seed_start)
+        );
         self.seg.drain(..seed_start);
-        self.skip_s = (secs(cut) - secs(seed_start)).max(0.0);
+        self.skip_s = (secs(boundary) - secs(seed_start)).max(0.0);
         self.prev_hyp.clear();
         self.words.clear();
         self.recheck_dot = false; // the re-fed boundary is another one now

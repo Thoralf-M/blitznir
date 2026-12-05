@@ -319,6 +319,11 @@ impl Timeline {
         out
     }
 
+    /// The words with their absolute (start, end) seconds.
+    pub fn words(&self) -> impl Iterator<Item = &(String, f64, f64)> {
+        self.words.iter()
+    }
+
     pub fn recognizer(&self) -> FakeRecognizer {
         let t = self.clone();
         FakeRecognizer::new(move |pcm| Ok(t.tokens(pcm)))

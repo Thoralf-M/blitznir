@@ -25,6 +25,12 @@ impl Typer {
             return Ok(());
         }
         let (back, text) = typing_diff(&self.typed, target);
+        if back > 0 {
+            // what left the screen: a word lost at a segment's cut shows here
+            let n = self.typed.chars().count();
+            let gone: String = self.typed.chars().skip(n.saturating_sub(back)).collect();
+            log::debug!(target: crate::SAID, "typed: took back {gone:?}, typed {text:?}");
+        }
         p.wait_modifiers_released();
         p.backspace(back)?;
         // the shared prefix is what the screen holds, should typing fail now
