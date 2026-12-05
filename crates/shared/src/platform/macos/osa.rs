@@ -5,7 +5,7 @@
 
 use blitznir_core::{
     Result,
-    places::{Place, Places, Step, Tab},
+    places::{Place, Places, Tab},
 };
 use std::{
     io::Read,
@@ -130,13 +130,8 @@ pub(super) fn go_to(place: &Place) -> Result<bool> {
         }
         // the keys browsers and editors take, sent to whatever is in front
         Place::Step(step) => {
-            let key = match step {
-                Step::Next => "key code 48 using {control down}",
-                Step::Previous => "key code 48 using {control down, shift down}",
-                Step::First => "keystroke \"1\" using {command down}",
-                Step::Last => "keystroke \"9\" using {command down}",
-            };
-            format!("tell application \"System Events\" to {key}")
+            super::keys::step(*step);
+            return Ok(true);
         }
         Place::App { process, .. } => format!(
             "tell application \"System Events\" to set frontmost of process {} to true",

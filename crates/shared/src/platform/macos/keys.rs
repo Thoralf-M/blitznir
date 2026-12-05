@@ -25,10 +25,8 @@ pub(super) fn cmd_key(key: u16) {
 
 /// ⇧Return: a line break that no chat box takes as "send".
 pub(super) fn shift_return() {
-    const KEY_LEFT_SHIFT: u16 = 56;
-    const DEVICE_LEFT_SHIFT: u64 = 0x02;
-    let shift = CGEventFlags::MaskShift | CGEventFlags::from_bits_retain(DEVICE_LEFT_SHIFT);
-    held(KEY_LEFT_SHIFT, shift, super::KEY_RETURN, 1);
+    let (key, flags) = shift();
+    held(key, flags, super::KEY_RETURN, 1);
 }
 
 /// `key` `times` over with the modifier `modifier` held, sent like a real
@@ -38,24 +36,81 @@ pub(super) fn shift_return() {
 /// > 2 s and the next wait for released modifiers stalls.
 pub(super) fn held(modifier: u16, flags: CGEventFlags, key: u16, times: usize) {
     wait_released(Duration::from_secs(2));
-    let post = |code, down, flags, is_modifier| {
-        if let Some(ev) = CGEvent::new_keyboard_event(None, code, down) {
-            if is_modifier {
-                CGEvent::set_type(Some(&ev), CGEventType::FlagsChanged);
-            }
-            post_marked(&ev, flags);
-        }
-    };
-    post(modifier, true, flags, true);
+    post_key(modifier, true, flags, true);
     thread::sleep(Duration::from_millis(10));
     // one burst: a pause per key showed a long selection growing (2 ms × n)
     for _ in 0..times {
-        post(key, true, flags, false);
-        post(key, false, flags, false);
+        post_key(key, true, flags, false);
+        post_key(key, false, flags, false);
     }
     thread::sleep(Duration::from_millis(8));
-    post(modifier, false, CGEventFlags::empty(), true);
+    post_key(modifier, false, CGEventFlags::empty(), true);
     thread::sleep(Duration::from_millis(10));
+}
+
+fn post_key(code: u16, down: bool, flags: CGEventFlags, is_modifier: bool) {
+    if let Some(ev) = CGEvent::new_keyboard_event(None, code, down) {
+        if is_modifier {
+            CGEvent::set_type(Some(&ev), CGEventType::FlagsChanged);
+        }
+        post_marked(&ev, flags);
+    }
+}
+
+/// Left Command and left Option: their keys and flags, the device bit too.
+fn command() -> (u16, CGEventFlags) {
+    (
+        KEY_LEFT_CMD,
+        CGEventFlags::MaskCommand | CGEventFlags::from_bits_retain(DEVICE_LEFT_CMD),
+    )
+}
+
+fn option() -> (u16, CGEventFlags) {
+    (
+        58,
+        CGEventFlags::MaskAlternate | CGEventFlags::from_bits_retain(0x20),
+    )
+}
+
+fn shift() -> (u16, CGEventFlags) {
+    (
+        56,
+        CGEventFlags::MaskShift | CGEventFlags::from_bits_retain(0x02),
+    )
+}
+
+/// `key` with each of `mods` held, pressed and let go in turn, as
+/// [`held`] does for one (AppleScript's `using {…}` sends no modifier's
+/// own down and up: VS Code's switcher stayed open, waiting for it).
+fn chord(mods: &[(u16, CGEventFlags)], key: u16) {
+    wait_released(Duration::from_secs(2));
+    let mut flags = CGEventFlags::empty();
+    for &(code, flag) in mods {
+        flags |= flag;
+        post_key(code, true, flags, true);
+        thread::sleep(Duration::from_millis(10));
+    }
+    post_key(key, true, flags, false);
+    post_key(key, false, flags, false);
+    thread::sleep(Duration::from_millis(8));
+    for &(code, flag) in mods.iter().rev() {
+        flags.remove(flag);
+        post_key(code, false, flags, true);
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// `[wake] goto`'s tab steps, as a keyboard sends them to the app in front:
+/// ⌘⌥→/← go by position in Chrome, Firefox and VS Code, on every layout
+/// (Ctrl+Tab is the last used one in VS Code; ⌘⇧] needs ⌥ on a German one).
+pub(super) fn step(s: blitznir_core::places::Step) {
+    use blitznir_core::places::Step;
+    match s {
+        Step::Next => chord(&[command(), option()], KEY_RIGHT),
+        Step::Previous => chord(&[command(), option()], KEY_LEFT),
+        Step::First => cmd_key(layout_key('1', 18)),
+        Step::Last => cmd_key(layout_key('9', 25)),
+    }
 }
 
 /// The key that types `ch` on the current layout, else `ansi`: an app
@@ -103,6 +158,8 @@ fn media_key(code: isize) {
 /// owner found arrows scroll where the focus is; a page key jumps a whole screen).
 const ARROWS: usize = 6;
 const KEY_UP: u16 = 126;
+const KEY_LEFT: u16 = 123;
+const KEY_RIGHT: u16 = 124;
 const KEY_DOWN: u16 = 125;
 
 /// `[wake] goto`'s presses: media keys to whatever plays, arrows,

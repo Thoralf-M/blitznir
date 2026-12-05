@@ -245,13 +245,14 @@ impl Keyboard {
         }
     }
 
-    /// `[wake] goto`'s tab steps, as browsers and editors take them.
+    /// `[wake] goto`'s tab steps, as browsers and editors take them: by
+    /// position (Ctrl+Tab is the last used one in VS Code).
     pub fn tab_step(&mut self, step: blitznir_core::places::Step) -> std::io::Result<()> {
         use blitznir_core::places::Step;
-        let (ctrl, shift) = (KeyCode::KEY_LEFTCTRL, KeyCode::KEY_LEFTSHIFT);
+        let ctrl = KeyCode::KEY_LEFTCTRL;
         match step {
-            Step::Next => self.chord(&[ctrl], KeyCode::KEY_TAB),
-            Step::Previous => self.chord(&[ctrl, shift], KeyCode::KEY_TAB),
+            Step::Next => self.chord(&[ctrl], KeyCode::KEY_PAGEDOWN),
+            Step::Previous => self.chord(&[ctrl], KeyCode::KEY_PAGEUP),
             Step::First => self.chord(&[ctrl], KeyCode::KEY_1),
             Step::Last => self.chord(&[ctrl], KeyCode::KEY_9),
         }
