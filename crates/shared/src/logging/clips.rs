@@ -2,8 +2,7 @@
 //! utterance), as a 16 kHz WAV in `debug-audio/` next to the log, named in
 //! its log line, so a real miss replays through `blitznir listen --wav`
 //! (scripts/edit-audio). Only while the debug log runs; the newest
-//! [`KEEP`] of each kind stay (a clip about 100 KB, 3 s of 16-bit mono; a
-//! whole dictation ~1 MB for 30 s), so dictations never push the clips out.
+//! [`keep`] of each kind stay, so dictations never push the clips out.
 
 use blitznir_core::segmenter::SAMPLE_RATE;
 use std::{
@@ -13,7 +12,15 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const KEEP: usize = 100;
+/// How many of `kind` stay: a wake clip is ~80 KB (3 s of 16-bit mono),
+/// 1000 of them a few days of hands-free to tune the wake phrase on (100
+/// utterances lasted half a day); a whole dictation ~0.8 MB.
+fn keep(kind: &str) -> usize {
+    match kind {
+        "dictation" => 100,
+        _ => 1000,
+    }
+}
 
 pub(super) fn dir(log: &Path) -> PathBuf {
     log.with_file_name("debug-audio")
@@ -48,7 +55,7 @@ pub(super) fn save(dir: &Path, kind: &str, pcm: &[f32]) -> Option<String> {
     Some(name)
 }
 
-/// `kind`'s oldest gone past [`KEEP`]: names start with their time.
+/// `kind`'s oldest gone past [`keep`]: names start with their time.
 fn prune(dir: &Path, kind: &str) {
     let Ok(read) = fs::read_dir(dir) else { return };
     let end = format!("-{kind}.wav");
@@ -56,7 +63,7 @@ fn prune(dir: &Path, kind: &str) {
         .filter(|p| p.to_string_lossy().ends_with(&end))
         .collect();
     names.sort();
-    let extra = names.len().saturating_sub(KEEP);
+    let extra = names.len().saturating_sub(keep(kind));
     for old in &names[..extra] {
         let _ = fs::remove_file(old);
     }
@@ -80,11 +87,11 @@ mod tests {
         let s: Vec<i16> = r.into_samples().map(Result::unwrap).collect();
         assert_eq!(s, [0, 16383, -16383, i16::MAX], "clipped, not wrapped");
         fs::write(dir.join("0000-dictation.wav"), b"").unwrap();
-        for i in 0..KEEP + 5 {
+        for i in 0..keep("utterance") + 5 {
             fs::write(dir.join(format!("0000-{i:04}-utterance.wav")), b"").unwrap();
         }
         prune(&dir, "utterance");
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), KEEP + 1);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), keep("utterance") + 1);
         assert!(
             dir.join("0000-dictation.wav").exists(),
             "another kind's own count"
