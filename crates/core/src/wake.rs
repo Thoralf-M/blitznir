@@ -158,7 +158,7 @@ pub use reply::{Reply, box_reply};
 pub use sound::opens;
 pub use text::{
     command_like, command_tail, command_tail_loose, command_tail_quiet, drop_last_sentence,
-    drop_tries, head_like, heard_whole, hey_first, is_command, said, said_accented,
+    drop_tries, ends_like, head_like, heard_whole, hey_first, is_command, said, said_accented,
     said_accented_alone, said_apart, said_last, said_prefix, strip_from, strip_head, strip_tail,
 };
 

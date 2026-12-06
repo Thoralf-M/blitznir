@@ -51,6 +51,10 @@ impl Panel {
                 self.goto(words);
                 false
             }
+            Order::Heard(what) => {
+                self.note(&what, false);
+                false
+            }
         }
     }
 

@@ -196,6 +196,37 @@ impl Client {
         Ok(a.await?.text)
     }
 
+    /// [`Client::stream`], and when the server has not got the body's model
+    /// (a 404) but serves exactly one chat model, once more with that one:
+    /// a server that runs one model at a time swapped it, and hands-free's
+    /// go-to and checks all failed on the one picked earlier. Never another
+    /// of several listed: asking it could load it.
+    pub async fn stream_served(
+        &self,
+        ep: &Endpoint,
+        mut body: Value,
+        cfg: &Config,
+        cancel: &CancellationToken,
+    ) -> Result<String> {
+        let first = self.stream(ep, body.clone(), &mut |_| {}, cancel).await;
+        let Err(Error::Llm(msg)) = &first else {
+            return first;
+        };
+        if !msg.starts_with("404") {
+            return first;
+        }
+        let served = self.fetch_models(ep).await?;
+        let hide = tasks::hide_regex(&cfg.llm.hide_models).ok();
+        let chat = |m: &String| hide.as_ref().is_none_or(|h| tasks::is_chat_model(h, m));
+        let chat: Vec<String> = served.into_iter().filter(chat).collect();
+        let Ok([model]) = <[String; 1]>::try_from(chat) else {
+            return first;
+        };
+        log::warn!("{}: {msg}; asking {model} instead", ep.name);
+        body["model"] = model.into();
+        self.stream(ep, body, &mut |_| {}, cancel).await
+    }
+
     /// [`Client::stream`] held to the body's own max_tokens: an answer that
     /// runs out is an error at once, never retried with more (a reasoning
     /// model asked for an edit while someone waits: 8.6k chars of thinking

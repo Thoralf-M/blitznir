@@ -94,9 +94,16 @@ impl Driver {
         if dictating && self.woke {
             self.fix_live();
         }
-        match dictating && self.woke && settled && self.said_at_end(now) {
+        let end = dictating && self.woke && settled;
+        // a try the model confirmed, or one the text has
+        match end && (self.take_tried() || self.said_at_end(now)) {
             true => self.listener.hit(Kind::Stop, now),
-            false => self.listener.block(speech, now),
+            false => {
+                if end {
+                    self.ask_tried(); // a garbled try, maybe
+                }
+                self.listener.block(speech, now)
+            }
         }
     }
 
@@ -128,5 +135,20 @@ impl Driver {
             log::info!("wake: the spotter heard {kind:?}, the speech model {text:?}");
         }
         yes
+    }
+
+    /// A spotter hit the speech model did not confirm: kept, and shown
+    /// while the debug log keeps clips.
+    pub(super) fn rejected(&self, kind: Kind, clip: &[f32]) {
+        let wav = self.debug.clip("rejected", clip);
+        log::debug!(target: blitznir_core::SAID, "spotter: {kind:?} not confirmed ({wav:?})");
+        if wav.is_some() {
+            self.heard("Spotter heard the wake phrase, the speech model not (saved)".into());
+        }
+    }
+
+    /// A note of what the ear heard and kept ([`super::Order::Heard`]).
+    pub(super) fn heard(&self, note: String) {
+        (self.order)(super::Order::Heard(note));
     }
 }

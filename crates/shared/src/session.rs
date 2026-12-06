@@ -97,7 +97,7 @@ pub struct Dictator {
     guess: Arc<Mutex<String>>,
     /// The app's model check of a command-ended dictation (`Opts::tidy`),
     /// and its debug log, which keeps each dictation's audio while it runs.
-    app: Mutex<Option<(Tidy, crate::logging::DebugLog)>>,
+    pub(crate) app: Mutex<Option<(Tidy, crate::logging::DebugLog)>>,
 }
 
 impl Dictator {

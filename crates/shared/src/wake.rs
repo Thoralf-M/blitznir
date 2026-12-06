@@ -184,9 +184,11 @@ fn detector(dir: &Path) -> Result<VoiceActivityDetector> {
 /// blitz" five times in a row; the model wrote it right four times).
 const SHORT: usize = CLIP / FRAME;
 /// Frames an utterance's clip starts before the speech the detector found
-/// (0.6 s): from 0.3 s before, a clean "blitz delete" came out "Let's
-/// delete."; from 0.6 s, right in 6 of 6 recordings.
-const LEAD: usize = 12;
+/// (1 s), never before the last one's end: from 0.3 s before, a clean
+/// "blitz delete" came out "Let's delete."; from 0.6 s, "Blitz pause." and
+/// "Blitz volume ab." still came out "Let's pause." and "Volume up." on a
+/// noisy webcam mic, the same clips whole right.
+const LEAD: usize = 20;
 /// The audio kept: the longest utterance, its lead and the pause that
 /// ended it (a long one may start with the edit phrase, its instruction
 /// after it).
@@ -223,6 +225,9 @@ fn hear(
     // shape {0,128}" for every utterance after a long dictation)
     let mut base = 0usize;
     let mut talking = 0usize; // frames of speech without a pause
+    // the last utterance's clip end: the next one's lead never reaches back
+    // into its words ("…word. Blitz pause." is no command)
+    let mut last_end = 0usize;
     let mut peek = early::Peek::default();
     for block in rx {
         pending.extend(block);
@@ -267,7 +272,9 @@ fn hear(
                 let end = (start + speech + TAIL).min(fed);
                 let from = start
                     .saturating_sub(LEAD * FRAME)
-                    .max(fed.saturating_sub(recent.len()));
+                    .max(fed.saturating_sub(recent.len()))
+                    .max(last_end.min(start));
+                last_end = end;
                 let at = |s: usize| recent.len() - (fed - s); // a sample's place in `recent`
                 let clip: Vec<f32> = recent.range(at(from)..at(end.max(from))).copied().collect();
                 // the dictation it may start hears it too: "hey blitz, write a

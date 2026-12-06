@@ -41,7 +41,7 @@ impl Panel {
         };
         let body = tasks::goto_body(&model, &places, words);
         let cancel = CancellationToken::default();
-        let answer = self.block_on(self.client.stream(&ep, body, &mut |_| {}, &cancel));
+        let answer = self.block_on(self.client.stream_served(&ep, body, &cfg, &cancel));
         let asked = t0.elapsed() - listed;
         let place = match &answer {
             Ok(a) => tasks::goto_pick(a, &places).and_then(|id| places.pick(id)),
@@ -102,7 +102,7 @@ impl Panel {
             late.cancel();
         });
         let t0 = Instant::now();
-        let answer = self.block_on(self.client.stream(&ep, body, &mut |_| {}, &cancel));
+        let answer = self.block_on(self.client.stream_served(&ep, body, &cfg, &cancel));
         cancel.cancel(); // the timer's work done
         let answer = match answer {
             Ok(a) => a,

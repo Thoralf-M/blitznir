@@ -10,6 +10,7 @@ mod ear;
 mod early;
 mod edit_end;
 mod fix;
+mod tried;
 mod utterance;
 
 use crate::{
@@ -100,6 +101,7 @@ impl Hands {
             blitz: None,
             heard: String::new(),
             cut: None,
+            tried: tried::Tried::default(),
             then: None,
             fixing: fix::Fixing::default(),
             debug,
@@ -178,6 +180,8 @@ struct Driver {
     /// A command said at the dictation's end: what the final pass takes off,
     /// and what to do then (moved to `then` once that end is pressed).
     cut: Option<(String, After)>,
+    /// A garbled try of a command at its end, as the model confirmed it.
+    tried: tried::Tried,
     /// What to do once it ended: the command said at its end.
     then: Option<After>,
     /// `[wake] fix`: the app's side, what was typed, an instruction heard.
@@ -199,8 +203,7 @@ impl Driver {
         let now = Instant::now();
         let act = match msg {
             Msg::Heard(Heard::Hit(kind @ Kind::Wake, clip, _)) if !self.confirmed(kind, &clip) => {
-                let wav = self.debug.clip("rejected", &clip);
-                log::debug!(target: SAID, "spotter: {kind:?} not confirmed ({wav:?})");
+                self.rejected(kind, &clip);
                 None
             }
             Msg::Heard(Heard::Hit(kind, clip, feed)) => {
@@ -258,8 +261,10 @@ impl Driver {
                     // a command's cut and deed go together, or neither
                     let cut = self.cut.take();
                     self.then = cut.as_ref().map(|c| c.1);
+                    let tried = self.tried.stop.take();
+                    let said = cut.as_ref().map(|c| &c.0).or(tried.as_ref());
                     self.dictator
-                        .stopped_by(cut.as_ref().map_or(&w.stop, |c| &c.0), cut.is_some());
+                        .stopped_by(said.unwrap_or(&w.stop), said.is_some());
                 }
                 log::info!(
                     "wake: dictation ended by the {}",
@@ -281,6 +286,7 @@ impl Driver {
     fn started(&mut self, now: Instant) -> Option<Act> {
         // nothing of the last one carries over
         (self.cut, self.then, self.alone) = (None, None, None);
+        self.tried.reset();
         self.woke = std::mem::take(&mut self.ours);
         self.listener.started(self.woke, now);
         if let Some((w, _)) = self.on.as_ref().filter(|_| self.woke) {

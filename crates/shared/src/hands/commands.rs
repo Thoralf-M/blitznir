@@ -33,6 +33,9 @@ pub enum Order {
     Help,
     /// "Close" said alone: the note goes, if it shows (nothing else does).
     CloseNote,
+    /// While the debug log saves clips: what the ear heard and kept, as a
+    /// note, so a miss shows whether the words came through at all.
+    Heard(String),
 }
 
 /// A command said at a dictation's end, done once it is typed.

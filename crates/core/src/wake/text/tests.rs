@@ -105,9 +105,14 @@ fn a_command_is_a_whole_utterance_as_an_accent_leaves_it() {
         "Blitz... send.",
         "Blitz Ascend.",
         "Blitzsend.",
+        "Ein Blitz send.",
     ] {
         assert!(is_command(t, SEND), "{t}");
     }
+    assert!(
+        is_command("Und blitzt delete.", SCRATCH),
+        "a breath's word first"
+    );
     for t in [
         "Blitz Ascent.",
         "Blitz sind.",
@@ -137,9 +142,13 @@ fn talk_is_no_command() {
         "Das Ende kam wie ein Blitz. Ende.",
         "Blitz and.",
         "Blitzsender.",
+        "Ja. Blitz send.",
+        "Der Blitz end.",
     ] {
         assert!(!is_command(t, SEND), "{t}");
     }
+    // the default send setting: its short "end" takes no breath's word first
+    assert!(!is_command("Der Blitz end.", "blitz send, blitz end"));
     for t in [
         "It's on the scratch pad.",
         "Blitz scratched.",

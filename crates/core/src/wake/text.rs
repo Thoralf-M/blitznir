@@ -8,8 +8,8 @@ use super::{
 };
 use command::{command, words};
 pub use command::{
-    command_like, command_tail, command_tail_loose, command_tail_quiet, drop_tries, head_like,
-    is_command,
+    command_like, command_tail, command_tail_loose, command_tail_quiet, drop_tries, ends_like,
+    head_like, is_command,
 };
 
 mod command;

@@ -13,7 +13,22 @@ use crate::wake::{
 /// pauses, and every search for one ("scratch pad", "Blitz sent") cut text.
 pub fn is_command(utterance: &str, setting: &str) -> bool {
     let words = words(utterance);
-    alternatives(setting).any(|p| command(&words, p))
+    // a short word before it the model wrote for a breath ("Und blitzt
+    // delete." went to go-to "delete"), never the wake phrase's "hey" nor
+    // a sentence of its own ("Ja. Blitz send.")
+    let breath = (words.len() > 1
+        && letters(words[0]).chars().count() <= 4
+        && !words[0].ends_with(['.', '!', '?'])
+        && !super::hey_first(utterance))
+    .then(|| &words[1..]);
+    // not before a short command word: "Der Blitz end." is talk, not "blitz end"
+    let long = |p: &str| {
+        p.split_whitespace()
+            .nth(1)
+            .is_some_and(|w| w.chars().count() > 3)
+    };
+    alternatives(setting)
+        .any(|p| command(&words, p) || (long(p) && breath.is_some_and(|w| command(w, p))))
 }
 
 /// Whether an utterance said on its own has a command of `settings`'s shape:
@@ -185,4 +200,19 @@ fn joined(all: &str, want: &[&str]) -> bool {
     (1..all.len())
         .filter(|&k| all.is_char_boundary(k))
         .any(|k| starts(&all[..k]) && !rest.is_empty() && sound(&all[k..]) == rest)
+}
+
+/// Whether `text`, a dictation's live transcript, ends like a garbled try
+/// of one of `setting`'s phrases: its last word within a letter of the
+/// phrase's last ("Und bitte stopp.", "Complets stop."), a word or more
+/// before it. Only a question to ask: talk ends so too ("…grün sind.").
+pub fn ends_like(text: &str, setting: &str) -> bool {
+    let ws = words(text);
+    alternatives(setting).any(|p| {
+        let want: Vec<&str> = p.split_whitespace().collect();
+        let (Some(last), Some(said)) = (want.last(), ws.last()) else {
+            return false;
+        };
+        want.len() >= 2 && ws.len() >= 2 && distance(&letters(said), &letters(last)) <= 1
+    })
 }

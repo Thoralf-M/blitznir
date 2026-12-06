@@ -140,3 +140,47 @@ async fn a_looping_trace_is_dropped_and_answered_without_thinking_at_once() {
         "cut where it loops: {notes}"
     );
 }
+
+/// The picked model swapped out on a server that runs one at a time: the
+/// answer comes from the one it lists, a drafter skipped.
+#[tokio::test]
+async fn a_model_the_server_has_not_got_is_asked_of_the_one_it_serves() {
+    let gone = json!({"error": {"message": "model old not found"}}).to_string();
+    let listed = json!({"data": [{"id": "mtp-draft"}, {"id": "new"}]}).to_string();
+    let m = mock(
+        vec![
+            Reply::Plain(404, gone),
+            Reply::Plain(200, listed),
+            Reply::Sse(vec![content("ok"), done()]),
+        ],
+        "",
+    );
+    let mut b = body(64);
+    b["model"] = "old".into();
+    let cfg = crate::config::Config::default();
+    let r = Client::new()
+        .unwrap()
+        .stream_served(&m.ep, b, &cfg, &CancellationToken::default())
+        .await;
+    assert_eq!(r.unwrap(), "ok");
+    m.server.join().unwrap();
+    let asked = m.requests.lock().unwrap();
+    assert_eq!(asked[2].1["model"], "new");
+}
+
+/// Several listed: none is asked in its place (asking one could load it).
+#[tokio::test]
+async fn of_several_models_listed_none_is_asked_in_its_place() {
+    let gone = json!({"error": {"message": "model old not found"}}).to_string();
+    let listed = json!({"data": [{"id": "a"}, {"id": "b"}]}).to_string();
+    let m = mock(vec![Reply::Plain(404, gone), Reply::Plain(200, listed)], "");
+    let mut b = body(64);
+    b["model"] = "old".into();
+    let cfg = crate::config::Config::default();
+    let r = Client::new()
+        .unwrap()
+        .stream_served(&m.ep, b, &cfg, &CancellationToken::default())
+        .await;
+    assert!(r.unwrap_err().to_string().contains("404"));
+    m.server.join().unwrap();
+}

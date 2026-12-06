@@ -18,6 +18,8 @@ use std::{
 fn keep(kind: &str) -> usize {
     match kind {
         "dictation" => 100,
+        // a long utterance outside a dictation: up to ~15 s, ~0.5 MB
+        "long" => 200,
         _ => 1000,
     }
 }

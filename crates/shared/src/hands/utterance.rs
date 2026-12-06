@@ -14,6 +14,28 @@ use std::{sync::mpsc, time::Instant};
 const JOIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl Driver {
+    /// A long utterance with nothing armed: only its start is heard, and
+    /// only an edit phrase there ("blitz edit, translate it…") takes it on.
+    fn long_opens(&mut self, clip: &[f32], edits: &str) -> bool {
+        let head = &clip[..clip.len().min(crate::wake::CLIP * 3 / 2)];
+        let head = (!edits.is_empty())
+            .then(|| self.dictator.transcribe(head))
+            .flatten();
+        // its audio too: commands in long ones (over music) were missed most
+        let wav = self.debug.clip("long", clip);
+        log::debug!(target: SAID, "long utterance, its start: {head:?} ({wav:?})");
+        let opens = (head.as_deref())
+            .is_some_and(|h| blitznir_core::wake::fix_instruction(h, edits).is_some());
+        if opens {
+            log::info!("wake: a long utterance opens with the edit phrase");
+        } else if wav.is_some() {
+            let start = head.as_deref().unwrap_or_default().trim();
+            self.heard(format!(
+                "Heard a long utterance, no command: \"{start}…\" (saved)"
+            ));
+        }
+        opens
+    }
     /// A short utterance, or any while a send phrase could follow: the
     /// transcript has a phrase right where the spotter missed it (a
     /// speaker's clear "hey blitz" five times in a row).
@@ -37,25 +59,21 @@ impl Driver {
         // a long one, nothing armed: only its start is heard, and only an
         // edit phrase there ("blitz edit, translate it…") takes it further
         let edit_only = !armed && !whole && self.fixing.awaiting.is_none();
-        if edit_only {
-            let edits = w.fix_in_dictation();
-            let head = &clip[..clip.len().min(crate::wake::CLIP * 3 / 2)];
-            let head = (!edits.is_empty())
-                .then(|| self.dictator.transcribe(head))
-                .flatten();
-            log::debug!(target: SAID, "long utterance, its start: {head:?}");
-            let opens =
-                head.is_some_and(|h| blitznir_core::wake::fix_instruction(&h, &edits).is_some());
-            if !opens {
-                return None;
-            }
-            log::info!("wake: a long utterance opens with the edit phrase");
+        if edit_only && !self.long_opens(clip, &w.fix_in_dictation()) {
+            return None;
         }
         let Some(text) = self.dictator.transcribe(clip) else {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };
         let wav = self.debug.clip("utterance", clip);
+        if wav.is_some() {
+            // the action's own note, if any, replaces it
+            (self.order)(super::Order::Heard(format!(
+                "Heard \"{}\" (saved)",
+                text.trim()
+            )));
+        }
         log::debug!(target: SAID, "utterance (whole {whole}, armed {armed}): {text:?} ({wav:?})");
         let text = self.after_blitz(text, &w.goto, now)?;
         use blitznir_core::wake::{is_command, said_apart};

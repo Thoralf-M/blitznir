@@ -220,14 +220,16 @@ pub fn command(text: &str, word: &str) -> Option<String> {
     // a short word before it the model wrote for a breath or a sound ("Ein
     // Blitz switchte Google Chrome."), never the wake phrase's "hey"
     let mut words = text.split_whitespace().peekable();
-    let filler = |w: &str| w.chars().filter(|c| c.is_alphabetic()).count() <= 4;
+    let filler = |w: &str| {
+        w.chars().filter(|c| c.is_alphabetic()).count() <= 4 && !w.ends_with(['.', '!', '?'])
+    };
     if let (Some(&f), true) = (words.peek(), !crate::wake::hey_first(text))
         && filler(f)
         && !crate::wake::opens(f, head)
         && text
             .split_whitespace()
             .nth(1)
-            .is_some_and(|s| crate::wake::opens(s, head))
+            .is_some_and(|s| crate::wake::opens(s, head) || glued(s, head).is_some())
     {
         words.next();
     }
@@ -324,6 +326,17 @@ mod tests {
             Some("switchte Google Chrome")
         );
         assert_eq!(command("Ein Test.", "blitz"), None);
+        // both: a breath's word, then the command run together
+        assert_eq!(
+            command("Ein Blitzpause.", "blitz").as_deref(),
+            Some("pause")
+        );
+        assert_eq!(command("Ein Blitzen.", "blitz"), None);
+        assert_eq!(
+            command("Ja. Blitzpause.", "blitz"),
+            None,
+            "a sentence of its own"
+        );
         assert_eq!(
             command("Плитс Spotify", "blitz").as_deref(),
             Some("Spotify")
@@ -350,6 +363,9 @@ mod tests {
         assert_eq!(press_said("Weiter."), Some(Press::PlayPause));
         assert_eq!(press_said("Rückgängig."), Some(Press::Undo));
         assert_eq!(press_said("mach lauter"), None);
+        // the owner's mix, as said
+        assert_eq!(press_said("Volume ab."), Some(Press::VolumeDown));
+        assert_eq!(press_said("stopp Musik."), Some(Press::PlayPause));
         assert_eq!(press_said("Spotify"), None);
     }
 

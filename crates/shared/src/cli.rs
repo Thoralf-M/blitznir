@@ -28,7 +28,7 @@ use std::{
 
 const USAGE: &str = "usage: blitznir            the tray app (hotkeys, dictation)
        blitznir --check    data dir, config, model, permissions, microphone
-       blitznir transcribe <file.wav> [--model fp32|int8] [--raw]
+       blitznir transcribe <file.wav>... [--model fp32|int8] [--raw]
          16 kHz WAV → text, the way batch dictation would type it
          (--raw: one decode of the whole file, no segmenting)
        blitznir dictate --mode live|batch [--seconds N] [--wav <file.wav>]
@@ -135,44 +135,54 @@ fn load(paths: &Paths, model: SttModel) -> Result<stt::Parakeet> {
     stt::Parakeet::load(&dir)
 }
 
+/// One or more WAVs, the model loaded once; several print "file<TAB>text"
+/// a line each (a test set of hundreds loaded the 2.5 GB model per clip).
 fn transcribe(args: &[String]) -> Result<()> {
-    let (mut wav, mut model, mut raw) = (None, None, false);
+    let (mut wavs, mut model, mut raw) = (vec![], None, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--model" => model = Some(model_arg(it.next())?),
             "--raw" => raw = true,
-            file if wav.is_none() && !file.starts_with('-') => wav = Some(PathBuf::from(file)),
+            file if !file.starts_with('-') => wavs.push(PathBuf::from(file)),
             _ => return Err(usage()),
         }
     }
-    let wav = wav.ok_or_else(usage)?;
+    if wavs.is_empty() {
+        return Err(usage());
+    }
     let paths = Paths::user()?;
     let cfg = Config::load(&paths)?;
     let model = model.unwrap_or(cfg.dictation.model);
-    let pcm = audio::read_wav(&wav)?;
     let mut rec = load(&paths, model)?;
-    let started = Instant::now();
-    let text = if raw {
-        let tokens = rec.transcribe(&pcm)?;
-        tokens
-            .iter()
-            .map(|t| t.text.as_str())
-            .collect::<String>()
-            .trim()
-            .to_string()
-    } else {
-        let text = segmented(&mut rec, &pcm, SegConfig::from(&cfg.dictation))?;
-        let vocab = Vocab::new(&cfg.vocabulary).map_err(Error::Config)?;
-        vocab.apply(&text).into_owned()
-    };
-    let audio_s = pcm.len() as f32 / SAMPLE_RATE as f32;
-    log::info!(
-        "{} {audio_s:.1} s of audio in {:.1} s",
-        model.as_str(),
-        started.elapsed().as_secs_f32()
-    );
-    out(&text)
+    let vocab = Vocab::new(&cfg.vocabulary).map_err(Error::Config)?;
+    for wav in &wavs {
+        let pcm = audio::read_wav(wav)?;
+        let started = Instant::now();
+        let text = match raw {
+            true => (rec.transcribe(&pcm)?.iter())
+                .map(|t| t.text.as_str())
+                .collect::<String>()
+                .trim()
+                .to_string(),
+            false => {
+                let text = segmented(&mut rec, &pcm, SegConfig::from(&cfg.dictation))?;
+                vocab.apply(&text).into_owned()
+            }
+        };
+        let audio_s = pcm.len() as f32 / SAMPLE_RATE as f32;
+        let took = started.elapsed().as_secs_f32();
+        log::info!("{} {audio_s:.1} s of audio in {took:.1} s", model.as_str());
+        match wavs.len() {
+            1 => out(&text)?,
+            _ => out(&format!(
+                "{}\t{}",
+                wav.display(),
+                text.replace(['\t', '\n'], " ")
+            ))?,
+        }
+    }
+    Ok(())
 }
 
 /// Feed the file like a microphone would, in 50 ms blocks.

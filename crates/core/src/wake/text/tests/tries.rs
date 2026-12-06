@@ -37,3 +37,22 @@ fn tries_of_the_command_before_it_come_off() {
         "The blitz was loud and then it rained all day."
     );
 }
+
+#[test]
+fn a_garbled_try_at_the_end_is_worth_asking_about() {
+    use crate::wake::ends_like;
+    for (t, s) in [
+        ("Und bitte stopp.", "blitz stop"),
+        ("It works. Complets stop.", "blitz stop"),
+        ("Bitte schick es. Und jetzt sind.", "blitz send, blitz end"),
+    ] {
+        assert!(ends_like(t, s), "{t}");
+    }
+    for (t, s) in [
+        ("Stop.", "blitz stop"),
+        ("We went home.", "blitz stop"),
+        ("Und bitte stopp.", "stop"),
+    ] {
+        assert!(!ends_like(t, s), "{t}");
+    }
+}
