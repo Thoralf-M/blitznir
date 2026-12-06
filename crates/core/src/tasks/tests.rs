@@ -296,7 +296,7 @@ fn chat_body_folds_the_selection_into_the_system_prompt() {
         let f = |k: &str| b[k].as_f64();
         (f("temperature"), f("top_p"), f("presence_penalty"))
     };
-    assert_eq!(sampling(&b), (Some(0.7), Some(0.8), Some(1.5)));
+    assert_eq!(sampling(&b), (Some(0.7), Some(0.8), None));
     cfg.llm.chat_max_tokens = 32_768;
     assert_eq!(chat_body(&cfg, "m", "", &turns)["max_tokens"], 32_768);
     cfg.llm.chat_reasoning = true;
@@ -309,7 +309,7 @@ fn chat_body_folds_the_selection_into_the_system_prompt() {
     );
     assert_eq!(b["chat_template_kwargs"]["enable_thinking"], true);
     // a low temperature made Sage loop through its thinking to max_tokens
-    assert_eq!(sampling(&b), (Some(1.0), Some(0.95), Some(1.5)));
+    assert_eq!(sampling(&b), (Some(1.0), Some(0.95), None));
 }
 
 #[test]

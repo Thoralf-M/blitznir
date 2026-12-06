@@ -2,7 +2,7 @@
 //! arguments, the shared CLI (`--check`, `transcribe`, `dictate`) with them.
 #![deny(unsafe_code)]
 
-use blitznir_app::daemon;
+use blitznir_app::{daemon, goto};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -12,7 +12,10 @@ fn main() -> ExitCode {
         daemon::run()
     } else {
         blitznir::logging::init(None);
-        blitznir::cli::run(&args)
+        match args[0].as_str() {
+            "goto" => goto::run(&args[1..]),
+            _ => blitznir::cli::run(&args),
+        }
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

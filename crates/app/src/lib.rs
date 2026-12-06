@@ -4,6 +4,7 @@
 
 mod autostart;
 pub mod daemon;
+pub mod goto;
 pub mod panel;
 pub mod tray;
 pub mod ui;
