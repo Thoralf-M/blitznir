@@ -184,11 +184,11 @@ fn detector(dir: &Path) -> Result<VoiceActivityDetector> {
 /// blitz" five times in a row; the model wrote it right four times).
 const SHORT: usize = CLIP / FRAME;
 /// Frames an utterance's clip starts before the speech the detector found
-/// (1 s), never before the last one's end: from 0.3 s before, a clean
-/// "blitz delete" came out "Let's delete."; from 0.6 s, "Blitz pause." and
-/// "Blitz volume ab." still came out "Let's pause." and "Volume up." on a
-/// noisy webcam mic, the same clips whole right.
-const LEAD: usize = 20;
+/// (0.6 s), never before the last one's end: from 0.3 s before, a clean
+/// "blitz delete" came out "Let's delete."; 1 s fixed "Blitz volume ab."
+/// but lost "Blitz Pause." ("Blitz Porth."), "Bled send." and two more of
+/// the logged commands.
+const LEAD: usize = 12;
 /// The audio kept: the longest utterance, its lead and the pause that
 /// ended it (a long one may start with the edit phrase, its instruction
 /// after it).
