@@ -172,14 +172,20 @@ impl Client {
             .or_else(|| data["models"].as_array())
             .cloned()
             .unwrap_or_default();
-        Ok(list
-            .iter()
-            .filter_map(|e| {
-                e.as_str()
-                    .or_else(|| ["id", "model", "name"].iter().find_map(|k| e[k].as_str()))
-                    .map(str::to_owned)
-            })
-            .collect())
+        let name = |e: &Value| {
+            e.as_str()
+                .or_else(|| ["id", "model", "name"].iter().find_map(|k| e[k].as_str()))
+                .map(str::to_owned)
+        };
+        let names: std::collections::HashSet<String> = list.iter().filter_map(name).collect();
+        // An alias names the listed model it serves as its "root" (Splash lists ~60 such names
+        // for its one loaded model); a root that is a path or absent (vLLM, LoRA) keeps the entry.
+        let alias = |e: &Value| {
+            e["root"]
+                .as_str()
+                .is_some_and(|r| Some(r) != name(e).as_deref() && names.contains(r))
+        };
+        Ok(list.iter().filter(|e| !alias(e)).filter_map(name).collect())
     }
 
     /// A text to paste, streamed and unwrapped ([`strip_wrappers`]).

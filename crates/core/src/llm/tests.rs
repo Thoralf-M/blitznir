@@ -311,7 +311,9 @@ fn enable_thinking_goes_to_local_hosts_only() {
 
 #[tokio::test]
 async fn models_come_sorted_without_drafters() {
-    let openai = json!({"data": [{"id": "qwen-b"}, {"id": "gemma-a"}, {"id": "mtp-gemma"}, {"id": "gemma-a"}]}).to_string();
+    // "chatgpt" is an alias of a listed model (Splash); "lora-x" has a non-listed root (vLLM) and stays
+    let openai = json!({"data": [{"id": "qwen-b", "root": "qwen-b"}, {"id": "gemma-a"}, {"id": "mtp-gemma"}, {"id": "gemma-a"},
+        {"id": "chatgpt", "root": "qwen-b"}, {"id": "lora-x", "root": "/adapters/x"}]}).to_string();
     let ollama = json!({"models": [{"name": "llama3"}, "phi4"]}).to_string();
     let m = mock(
         vec![Reply::Plain(200, openai), Reply::Plain(200, ollama)],
@@ -321,7 +323,7 @@ async fn models_come_sorted_without_drafters() {
     let client = Client::new().unwrap();
     assert_eq!(
         client.models(&m.ep, &hide).await.unwrap(),
-        ["gemma-a", "qwen-b"]
+        ["gemma-a", "lora-x", "qwen-b"]
     );
     assert_eq!(
         client.models(&m.ep, &hide).await.unwrap(),
