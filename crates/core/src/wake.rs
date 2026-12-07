@@ -153,6 +153,7 @@ impl Wake {
 }
 
 pub use fix::{CANCEL, CONFIRM, find_fix, fix_instruction, ours_in, phrase_only, shows, split_fix};
+pub use keep::{Keeper, names_command};
 pub use leftover::{leftover_command, spelt, strip_leftover};
 pub use reply::{Reply, box_reply};
 pub use sound::opens;
@@ -327,6 +328,7 @@ impl Listener {
 }
 
 mod fix;
+mod keep;
 mod leftover;
 mod reply;
 mod sound;

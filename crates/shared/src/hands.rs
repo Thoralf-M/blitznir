@@ -80,6 +80,14 @@ impl Hands {
         // the volume a ducked dictation found, kept until it is back
         let ducked = paths.state().with_file_name("ducked-volume");
         let ducker = duck::Ducker::start(platform.clone(), ducked);
+        // every order but a note is a command: the clips around it stay
+        let near = debug.clone();
+        let order = move |o: Order| {
+            if !matches!(o, Order::Heard(_)) {
+                near.command();
+            }
+            order(o)
+        };
         let mut d = Driver {
             ducker,
             dir: wake::model_dir(paths),
@@ -241,6 +249,18 @@ impl Driver {
                 None
             }
         };
+        self.act(act, now);
+        self.feed = None; // a wake phrase's frames nothing started with
+    }
+
+    /// What the listener asked for, done.
+    fn act(&mut self, act: Option<Act>, now: Instant) {
+        if matches!(
+            act,
+            Some(Act::Start | Act::Stop { said: true } | Act::Send(_))
+        ) {
+            self.debug.command();
+        }
         match act {
             Some(Act::Start) if self.fix_more_from_wake() => {}
             Some(Act::Start) => {
@@ -279,7 +299,6 @@ impl Driver {
             Some(Act::Send(to)) => self.send(to),
             _ => {}
         }
-        self.feed = None; // a wake phrase's frames nothing started with
     }
 
     /// A dictation started (by the wake phrase or a hotkey).

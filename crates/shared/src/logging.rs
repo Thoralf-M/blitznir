@@ -32,6 +32,8 @@ pub use blitznir_core::SAID;
 struct Debug {
     path: PathBuf,
     file: Option<File>,
+    /// Which utterance clips stay (core's `wake::Keeper`).
+    keeper: blitznir_core::wake::Keeper,
 }
 
 struct Logger {
@@ -128,6 +130,7 @@ impl DebugLog {
                 *debug = Some(Debug {
                     path: path.to_path_buf(),
                     file: None,
+                    keeper: blitznir_core::wake::Keeper::default(),
                 });
             }
             (false, _) => *debug = None,
@@ -144,6 +147,33 @@ impl DebugLog {
     pub fn clip(&self, kind: &str, pcm: &[f32]) -> Option<String> {
         let log = (blitznir_core::lock(&self.on).as_ref()).map(|d| d.path.clone())?;
         clips::save(&clips_dir(&log), kind, pcm)
+    }
+
+    /// [`clip`](Self::clip) for an utterance: kept only if `named` (its
+    /// words name a command), a command comes near, or as the sample.
+    pub fn utterance_clip(&self, kind: &str, pcm: &[f32], named: bool) -> Option<String> {
+        let name = self.clip(kind, pcm)?;
+        let now = std::time::Instant::now();
+        self.delete(|k| k.saved(name.clone(), named, now));
+        Some(name)
+    }
+
+    /// A command ran, or a spotter hit was refused: the utterance clips
+    /// around it stay.
+    pub fn command(&self) {
+        let now = std::time::Instant::now();
+        self.delete(|k| k.command(now));
+    }
+
+    fn delete(&self, judge: impl FnOnce(&mut blitznir_core::wake::Keeper) -> Vec<String>) {
+        let (dir, gone) = {
+            let mut on = blitznir_core::lock(&self.on);
+            let Some(d) = on.as_mut() else { return };
+            (clips_dir(&d.path), judge(&mut d.keeper))
+        };
+        for name in gone {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
     }
 
     /// While it runs: `rx`'s audio passed on and kept, saved as `kind`'s

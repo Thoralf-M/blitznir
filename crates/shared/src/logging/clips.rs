@@ -13,14 +13,14 @@ use std::{
 };
 
 /// How many of `kind` stay: a wake clip is ~80 KB (3 s of 16-bit mono),
-/// 1000 of them a few days of hands-free to tune the wake phrase on (100
-/// utterances lasted half a day); a whole dictation ~0.8 MB.
+/// a whole dictation ~0.8 MB; with utterances unrelated to a command
+/// mostly deleted (core's `wake::Keeper`), weeks of tries, ~1.5 GB at most.
 fn keep(kind: &str) -> usize {
     match kind {
-        "dictation" => 100,
-        // a long utterance outside a dictation: up to ~15 s, ~0.5 MB
-        "long" => 200,
-        _ => 1000,
+        "dictation" => 300,
+        // a long utterance outside a dictation: up to ~15 s, ~0.15 MB
+        "long" => 1000,
+        _ => 5000,
     }
 }
 

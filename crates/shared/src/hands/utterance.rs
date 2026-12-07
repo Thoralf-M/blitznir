@@ -22,7 +22,9 @@ impl Driver {
             .then(|| self.dictator.transcribe(head))
             .flatten();
         // its audio too: commands in long ones (over music) were missed most
-        let wav = self.debug.clip("long", clip);
+        let named = (head.as_deref().zip(self.on.as_ref()))
+            .is_some_and(|(h, (w, _))| blitznir_core::wake::names_command(h, w));
+        let wav = self.debug.utterance_clip("long", clip, named);
         log::debug!(target: SAID, "long utterance, its start: {head:?} ({wav:?})");
         let opens = (head.as_deref())
             .is_some_and(|h| blitznir_core::wake::fix_instruction(h, edits).is_some());
@@ -66,7 +68,8 @@ impl Driver {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };
-        let wav = self.debug.clip("utterance", clip);
+        let named = blitznir_core::wake::names_command(&text, &w);
+        let wav = self.debug.utterance_clip("utterance", clip, named);
         if wav.is_some() {
             // the action's own note, if any, replaces it
             (self.order)(super::Order::Heard(format!(

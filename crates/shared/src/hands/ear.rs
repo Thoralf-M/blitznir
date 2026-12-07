@@ -141,6 +141,7 @@ impl Driver {
     /// while the debug log keeps clips.
     pub(super) fn rejected(&self, kind: Kind, clip: &[f32]) {
         let wav = self.debug.clip("rejected", clip);
+        self.debug.command(); // a try: the utterances around it stay
         log::debug!(target: blitznir_core::SAID, "spotter: {kind:?} not confirmed ({wav:?})");
         if wav.is_some() {
             self.heard("Spotter heard the wake phrase, the speech model not (saved)".into());
