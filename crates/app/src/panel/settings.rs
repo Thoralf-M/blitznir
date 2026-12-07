@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 /// The picker's rows. A dead endpoint is one row that says why; the picked
 /// model stays listed even when its server is down.
-fn rows(listings: Vec<Listing>, current: &State, cfg: &Config) -> Vec<ModelRow> {
+pub(super) fn rows(listings: Vec<Listing>, current: &State, cfg: &Config) -> Vec<ModelRow> {
     let mut rows = vec![];
     for l in listings {
         let broken = |label: String| ModelRow {
@@ -77,30 +77,6 @@ fn changed_lines(before: &str, after: &str) -> (usize, usize) {
 }
 
 impl Panel {
-    /// Ask every endpoint (up to 5 s), on a thread of its own. A list for
-    /// servers config.toml no longer names is dropped: the save that
-    /// changed them asked again, and that list may be in first.
-    pub(super) fn list_models(self: &Arc<Self>) {
-        let me = self.clone();
-        let spawned = spawn("models", move || {
-            let cfg = me.cfg();
-            let listings = me.block_on(me.client.list_models(&cfg));
-            let now = me.cfg();
-            if (&now.endpoints, &now.llm) != (&cfg.endpoints, &cfg.llm) {
-                return;
-            }
-            let current = me.store.state();
-            let rows = rows(listings, &current, &cfg);
-            me.with_ui(|ui| {
-                ui.models = rows;
-                ui.picked = (current.endpoint, current.model);
-            });
-        });
-        if let Err(e) = spawned {
-            log::error!("cannot list the models: {e}");
-        }
-    }
-
     pub fn set_model(&self, row: &ModelRow) {
         if !self.cfg().endpoints.iter().any(|e| e.name == row.endpoint) {
             return self.fail(format!("Endpoint {:?} is not in config.toml", row.endpoint));

@@ -6,6 +6,7 @@
 
 mod looping;
 pub mod release;
+mod served;
 mod sse;
 mod stream;
 pub mod vision;
@@ -18,6 +19,7 @@ use crate::{
 };
 use regex::Regex;
 use serde_json::Value;
+pub use served::served_instead;
 use sse::strip_wrappers;
 use std::{sync::Arc, time::Duration};
 pub use stream::Answer;

@@ -102,4 +102,38 @@ impl Panel {
         self.notify();
         opened
     }
+
+    /// Ask every endpoint (up to 5 s), on a thread of its own. A list for
+    /// servers config.toml no longer names is dropped: the save that
+    /// changed them asked again, and that list may be in first.
+    pub(super) fn list_models(self: &Arc<Self>) {
+        let me = self.clone();
+        let spawned = spawn("models", move || {
+            let cfg = me.cfg();
+            let listings = me.block_on(me.client.list_models(&cfg));
+            let now = me.cfg();
+            if (&now.endpoints, &now.llm) != (&cfg.endpoints, &cfg.llm) {
+                return;
+            }
+            let mut current = me.store.state();
+            // the server switched to another model: the pick follows it
+            if let Some(model) = blitznir_core::llm::served_instead(&listings, &current) {
+                log::info!(
+                    "model: {model} on {}, the only one it serves",
+                    current.endpoint
+                );
+                if me.store.update_state(|s| s.model = model.clone()).is_ok() {
+                    current.model = model;
+                }
+            }
+            let rows = super::settings::rows(listings, &current, &cfg);
+            me.with_ui(|ui| {
+                ui.models = rows;
+                ui.picked = (current.endpoint, current.model);
+            });
+        });
+        if let Err(e) = spawned {
+            log::error!("cannot list the models: {e}");
+        }
+    }
 }

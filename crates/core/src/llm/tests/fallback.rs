@@ -184,3 +184,40 @@ async fn of_several_models_listed_none_is_asked_in_its_place() {
     assert!(r.unwrap_err().to_string().contains("404"));
     m.server.join().unwrap();
 }
+
+#[test]
+fn the_pick_follows_a_server_switched_to_another_model() {
+    let listing = |ep: &str, models: Result<Vec<String>>| Listing {
+        endpoint: ep.into(),
+        models,
+        vision: vec![],
+    };
+    let state = crate::store::State {
+        endpoint: "splash".into(),
+        model: "old".into(),
+        ..Default::default()
+    };
+    let one = |m: &str| {
+        vec![
+            listing("other", Ok(vec!["x".into()])),
+            listing("splash", Ok(vec![m.into()])),
+        ]
+    };
+    assert_eq!(
+        super::served_instead(&one("new"), &state).as_deref(),
+        Some("new")
+    );
+    assert_eq!(
+        super::served_instead(&one("old"), &state),
+        None,
+        "already picked"
+    );
+    let two = [listing("splash", Ok(vec!["a".into(), "b".into()]))];
+    assert_eq!(
+        super::served_instead(&two, &state),
+        None,
+        "several: never one not loaded"
+    );
+    let down = [listing("splash", Err(Error::Llm("down".into())))];
+    assert_eq!(super::served_instead(&down, &state), None);
+}
