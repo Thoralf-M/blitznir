@@ -169,7 +169,7 @@ impl Panel {
         self.hide();
         {
             let mut v = lock(&self.view);
-            v.ui.opened += 1;
+            (v.ui.opened, v.copying) = (v.ui.opened + 1, 0);
             (v.prev, v.ui.editable, v.quick, v.bounds) = (prev, editable, true, bounds);
             (v.ui.chatting, v.ui.settings) = (false, false);
             v.ui.selection = Some(text.clone());

@@ -247,6 +247,10 @@ pub struct View {
     pub agent: Option<String>,
     /// When an agent turn last started: the stop phrase's command runs after.
     pub agent_at: Option<std::time::Instant>,
+    /// The open whose selection is still to come (its ⌘C out), or 0. Not
+    /// `ui.opened`: a chat picked meanwhile moves that for the focus, and a
+    /// copy dropped for it would leave the selection unknown (Return refused).
+    pub copying: u64,
     pub ui: Ui,
 }
 
@@ -265,6 +269,7 @@ impl View {
             before: false,
             agent: None,
             agent_at: None,
+            copying: 0,
             composer: None,
             composer_undo: None,
             // Settings opens on the form after a start, then on the tab last left

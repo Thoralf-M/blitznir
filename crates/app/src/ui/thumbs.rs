@@ -1,6 +1,6 @@
 //! Images as thumbnails: attached to the composer (with a Remove) and in
 //! a chat's messages (with a Copy). A press on one shows it large over the
-//! window (viewer.rs).
+//! window (viewer.rs), among the others of its row; a right-click offers Copy.
 
 use super::{
     icons::{self, icon_button},
@@ -18,7 +18,56 @@ const THUMB_W: (f32, f32) = (40.0, 240.0);
 
 /// The image shown large, if any: the window's (`app` provides it).
 #[derive(Clone, Copy, PartialEq)]
-pub struct Shown(pub State<Option<Shot>>);
+pub struct Shown(pub State<Option<Large>>);
+
+impl Shown {
+    /// The viewer's ‹ and ›, the arrow keys: the row's next image or the
+    /// previous one, if one is shown among others.
+    pub fn step(self, forward: bool) {
+        let Shown(mut shown) = self;
+        let next = (shown.peek().as_ref())
+            .filter(|l| l.row.len() > 1)
+            .map(|l| l.stepped(forward));
+        if next.is_some() {
+            shown.set(next);
+        }
+    }
+}
+
+/// An image shown large and the row it was pressed in (a message's images,
+/// the attached ones): the viewer steps through them.
+#[derive(Clone, PartialEq)]
+pub struct Large {
+    pub row: Vec<Shot>,
+    pub at: usize,
+}
+
+impl Large {
+    pub fn shot(&self) -> Option<&Shot> {
+        self.row.get(self.at)
+    }
+
+    /// The next image of the row, or the previous one.
+    pub fn stepped(&self, forward: bool) -> Large {
+        let at = blitznir_core::picture::step(self.at, self.row.len(), forward);
+        Large {
+            row: self.row.clone(),
+            at,
+        }
+    }
+}
+
+/// The right-click menu on an image: Copy, the image as attached.
+fn copy_menu(panel: &Arc<Panel>, shot: &Shot) {
+    let (panel, shot) = (panel.clone(), shot.clone());
+    let copy = MenuButton::new()
+        .on_press(move |_| {
+            panel.copy_shot(shot.clone());
+            ContextMenu::close();
+        })
+        .child("Copy");
+    ContextMenu::open_from_down(Menu::new().child(copy));
+}
 
 /// `png`'s size in pixels, from its header alone.
 pub(super) fn dims(png: &[u8]) -> Option<(f32, f32)> {
@@ -59,7 +108,7 @@ pub fn thumbs(
     if shots.is_empty() {
         return None;
     }
-    let thumb = |s: &Shot| {
+    let thumb = |(at, s): (usize, &Shot)| {
         // covering its box, centred: past the width limits it is cropped,
         // never letterboxed away from the Remove on its corner
         let image = ImageViewer::new((s.id, s.png.clone()))
@@ -68,10 +117,18 @@ pub fn thumbs(
             .aspect_ratio(AspectRatio::Max)
             .image_cover(ImageCover::Center)
             .corner_radius(RADIUS);
-        let (mut shown, this) = (shown, s.clone());
+        let (mut shown, row) = (shown, shots.to_vec());
+        let (menu, this) = (panel.clone(), s.clone());
         let image = rect()
             .expanded()
-            .on_press(move |_| shown.set(Some(this.clone())))
+            .on_press(move |_| {
+                let row = row.clone();
+                shown.set(Some(Large { row, at }));
+            })
+            .on_secondary_down(move |e: Event<PressEventData>| {
+                e.stop_propagation(); // the chat's own menu is for its text
+                copy_menu(&menu, &this);
+            })
             .child(image);
         let (panel, id, this) = (panel.clone(), s.id, s.clone());
         // white on the dark disc, whatever the picture
@@ -101,6 +158,6 @@ pub fn thumbs(
         .horizontal()
         .content(Content::wrap())
         .spacing(6.0)
-        .children(shots.iter().map(thumb));
+        .children(shots.iter().enumerate().map(thumb));
     Some(row.into_element())
 }

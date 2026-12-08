@@ -3,7 +3,8 @@
 //! follows the window's size; Fit, 1:1, − and +
 //! zoom it, the wheel and a pinch zoom where the pointer is, a drag moves a
 //! zoomed one.
-//! Copy copies it; Close, a press beside it or Esc closes it. The geometry
+//! Copy copies it; Close, a press beside it or Esc closes it; ‹ and › (and
+//! the arrow keys, ui/mod.rs) show the other images of its row. The geometry
 //! is core's picture.rs.
 
 use super::{
@@ -28,7 +29,7 @@ const BAR: f32 = 22.0 + 2.0 * GAP;
 
 /// The viewer while an image is shown.
 pub fn large(shown: Shown) -> Option<Element> {
-    let shot = shown.0.read().clone()?;
+    let shot = shown.0.read().as_ref()?.shot()?.clone();
     Some(Viewer { shot, shown }.into_element())
 }
 
@@ -45,8 +46,19 @@ fn own_size(png: &[u8], window: (f32, f32)) -> (f32, f32) {
     dims(png).map_or(window, |(w, h)| (w / scale, h / scale))
 }
 
+/// ‹ or ›: the row's previous image or the next, None for a lone image.
+fn step(p: &Palette, shown: Shown, forward: bool) -> Option<Element> {
+    let row = shown.0.peek().as_ref().map_or(0, |l| l.row.len());
+    let text = if forward { "›" } else { "‹" };
+    let button = choice(p, Look::Tool, text, move |e| {
+        e.stop_propagation(); // the press around it closes the view
+        shown.step(forward);
+    });
+    (row > 1).then(|| button.into_element())
+}
+
 /// The bar over the image, centred at its top: the zoom buttons, its
-/// percent of 1:1, Copy, Close.
+/// percent of 1:1, Copy, Close; ‹ and › around them among several images.
 fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut shown: Shown) -> Rect {
     let pic = *view.read();
     let button = |text: &str, f: Box<dyn Fn(Picture) -> Picture>| {
@@ -73,6 +85,7 @@ fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut sho
         .padding((4.0, 6.0))
         .on_press(|e: Event<PressEventData>| e.stop_propagation()) // not beside the image
         .color(p.fg)
+        .maybe_child(step(p, shown, false))
         .child(button("Fit", Box::new(|v| v.fitted(MAX_ZOOM))))
         .child(button("1:1", Box::new(|v| v.zoomed(1.0))))
         .child(button("−", Box::new(|v| v.zoomed(v.zoom / STEP))))
@@ -85,7 +98,8 @@ fn bar(p: &Palette, mut view: State<Picture>, copy: impl Fn() + 'static, mut sho
         )
         .child(button("+", Box::new(|v| v.zoomed(v.zoom * STEP))))
         .child(copy)
-        .child(close);
+        .child(close)
+        .maybe_child(step(p, shown, true));
     // a layer above the image: on the same one, an image decoded after the
     // bar was mounted painted over the bar's background
     rect()

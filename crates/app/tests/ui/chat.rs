@@ -3,7 +3,7 @@
 use super::kit::*;
 use blitznir_app::{panel::Mode, ui};
 use blitznir_core::store::Chat;
-use freya::prelude::{Area, LaunchProxy, Size2D};
+use freya::prelude::{Area, Key, LaunchProxy, NamedKey, Size2D};
 use freya_testing::prelude::*;
 
 /// An answer that opens with a code block keeps its fences: markdown to
@@ -154,4 +154,90 @@ pub fn a_selection_goes_with_its_chat(proxy: &LaunchProxy) {
         "nothing of B selected"
     );
     assert_eq!(platform.clipboard(), "", "nothing copied");
+}
+
+/// Yes on the open chat's Delete leaves a new, empty chat: the band stays
+/// in Chat (it went back to Rewrite).
+pub fn deleting_the_open_chat_leaves_a_new_chat(proxy: &LaunchProxy) {
+    let chat = named("Alpha plans");
+    let panel = panel(proxy, "delete-chat", std::slice::from_ref(&chat));
+    panel.open(Mode::Chat, Some(String::new()));
+    wait_for("the open", || panel.ui().selection.is_some());
+    panel.open_chat(&chat.id);
+    panel.delete_viewed();
+    let ui = panel.ui();
+    assert!(ui.chats.is_empty(), "deleted");
+    assert!(ui.chatting, "still chatting");
+    assert!(
+        ui.messages.is_empty() && ui.chat_id != chat.id,
+        "a new chat"
+    );
+}
+
+/// Return in the composer, as the keyboard sends it.
+fn enter(t: &mut TestingRunner) {
+    t.send_event(PlatformEvent::Keyboard {
+        name: KeyboardEventName::KeyDown,
+        key: Key::Named(NamedKey::Enter),
+        code: Code::Enter,
+        modifiers: Modifiers::default(),
+    });
+    settle(t);
+}
+
+/// The status line's error, if one shows.
+fn error(panel: &blitznir_app::panel::Panel) -> Option<String> {
+    let ui = panel.ui();
+    ui.status.error.then_some(ui.status.text)
+}
+
+/// The owner's sequence: a chat picked while the open's ⌘C is still out
+/// (its New chat, a sidebar row), an image attached, Return; on an error,
+/// its x and Return again. The copy lands all the same and the first
+/// Return sends; it said "Still copying the selection" at every Return,
+/// the x notwithstanding, until the next open.
+pub fn a_chat_picked_while_the_copy_is_out_still_sends(proxy: &LaunchProxy) {
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(40, 30, image::Rgb([40, 120, 200]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("a PNG");
+    let platform = fake();
+    let cfg = local_config(&answering_endpoint("Blue."));
+    let panel = panel_over(proxy, "copy-out", &[], platform.clone(), cfg);
+    let before = panel.ui().opened;
+    let out = blitznir_core::lock(&platform.selection); // the copy waits on it
+    panel.open(Mode::Chat, None);
+    wait_for("the open", || panel.ui().opened > before);
+    panel.open_chat("");
+    drop(out);
+    // the open's thread reads the copy and ends: nothing else is to come
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    *blitznir_core::lock(&platform.image) = Some(png);
+    panel.paste_image(true);
+    wait_for("the image attached", || panel.ui().images.len() == 1);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    enter(&mut t);
+    let mut seen = vec![format!("Return: {:?}", error(&panel))];
+    if let Some(text) = error(&panel) {
+        shot(&mut t, "copy-out-error");
+        let (_, at) = paragraph_with(&t, &text).expect("the error shown");
+        // the x right of the error's text
+        t.click_cursor((f64::from(at.max_x()) + 12.0, f64::from(at.center().y)));
+        settle(&mut t);
+        seen.push(format!("x: {:?}", error(&panel)));
+        // back into the composer (the x took the keys), Return again
+        let (_, field) = paragraph_with(&t, "Ask anything").expect("the composer");
+        t.click_cursor((f64::from(field.min_x()) + 20.0, f64::from(field.center().y)));
+        settle(&mut t);
+        enter(&mut t);
+        seen.push(format!("Return: {:?}", error(&panel)));
+    }
+    assert_eq!(seen, ["Return: None"], "the first Return sends");
+    wait_for("the answer", || {
+        let ui = panel.ui();
+        ui.busy.is_none() && ui.messages.len() == 2
+    });
 }

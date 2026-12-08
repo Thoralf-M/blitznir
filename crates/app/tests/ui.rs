@@ -21,6 +21,8 @@ mod find;
 mod fix;
 #[path = "ui/fix_voice.rs"]
 mod fix_voice;
+#[path = "ui/images.rs"]
+mod images;
 #[path = "ui/jobs.rs"]
 mod jobs;
 #[path = "ui/kit.rs"]
@@ -71,7 +73,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 113] = tests![
+const TESTS: [Test; 117] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -92,6 +94,8 @@ const TESTS: [Test; 113] = tests![
     view::a_drag_in_shown_text_past_the_bottom_scrolls_and_selects_on,
     view::a_drag_past_the_bottom_scrolls_and_selects_on,
     view::a_pressed_image_shows_large,
+    images::the_large_view_steps_through_a_messages_images,
+    images::a_right_click_on_an_image_copies_it,
     view::send_again_wraps_under_its_note,
     dictation::the_dictation_wave_shows_under_the_composer,
     dictation::the_dictation_wave_can_be_turned_off,
@@ -162,6 +166,8 @@ const TESTS: [Test; 113] = tests![
     jobs::the_desktops_dark_preference_makes_the_panel_dark,
     buttons::a_removal_above_keeps_the_open_prompt,
     chat::a_selection_goes_with_its_chat,
+    chat::deleting_the_open_chat_leaves_a_new_chat,
+    chat::a_chat_picked_while_the_copy_is_out_still_sends,
     reasoning::an_answers_thinking_opens_and_folds_on_a_press,
     reasoning::opening_a_thinking_row_keeps_the_scroll,
     reasoning::a_long_trace_shows_whole_and_folds_from_its_end,

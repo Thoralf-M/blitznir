@@ -64,7 +64,8 @@ impl Panel {
     }
 
     /// The open view's Delete, answered Yes: the history row being read, or
-    /// the saved chat; the view goes back to the selection.
+    /// the saved chat; a row's view goes back to the selection, a chat's to
+    /// a new chat.
     pub fn delete_viewed(&self) {
         let (item, chat) = {
             let mut v = lock(&self.view);
@@ -80,6 +81,7 @@ impl Panel {
                 saved.then(|| (v.chat.id.clone(), v.chat.name.clone())),
             )
         };
+        let chatting = item.is_none();
         let gone = match (item, chat) {
             (Some(item), _) => self.delete_entry(&item),
             (None, Some((id, name))) => self.delete_chat(&id, &name),
@@ -88,7 +90,7 @@ impl Panel {
         if gone {
             let mut v = lock(&self.view);
             v.chat = Chat::new();
-            v.ui.chatting = false;
+            v.ui.chatting = chatting;
             self.sync_chat(&mut v);
             drop(v);
             self.notify();
@@ -137,8 +139,7 @@ impl Panel {
         let chats = self.rows();
         let mut v = lock(&self.view);
         if !v.chat.messages.is_empty() {
-            v.chat = Chat::new();
-            v.ui.chatting = false;
+            v.chat = Chat::new(); // still chatting: a new chat
             self.sync_chat(&mut v);
         }
         v.ui.chats = chats;

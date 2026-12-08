@@ -6,6 +6,16 @@
 /// The closest zoom: details of a screenshot at 8 screen pixels each.
 pub const MAX_ZOOM: f32 = 8.0;
 
+/// The viewer's ‹ and › (and the arrow keys) among `len` images: the next
+/// or previous after `at`, round from the last to the first.
+pub fn step(at: usize, len: usize, forward: bool) -> usize {
+    match (len, forward) {
+        (0, _) => 0,
+        (_, true) => (at + 1) % len,
+        (_, false) => (at + len - 1) % len,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Picture {
     /// The image's own size and its room's, in points.
@@ -136,6 +146,15 @@ mod tests {
     use super::*;
 
     const WINDOW: (f32, f32) = (1000.0, 800.0);
+
+    #[test]
+    fn the_arrows_go_round_the_images() {
+        assert_eq!(step(0, 3, true), 1);
+        assert_eq!(step(2, 3, true), 0, "last to first");
+        assert_eq!(step(0, 3, false), 2, "first to last");
+        assert_eq!(step(0, 1, true), 0);
+        assert_eq!(step(0, 0, false), 0);
+    }
 
     #[test]
     fn it_opens_fitted_edge_to_edge_never_past_its_own_size() {

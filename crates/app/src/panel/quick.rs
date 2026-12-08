@@ -66,7 +66,7 @@ impl Panel {
         self.hide(); // the view is the quick action's now
         {
             let mut v = lock(&self.view);
-            v.ui.opened += 1;
+            (v.ui.opened, v.copying) = (v.ui.opened + 1, 0);
             (v.prev, v.ui.editable, v.quick, v.writes) = (prev, editable, true, writes);
             v.bounds = bounds;
             (v.ui.chatting, v.ui.settings) = (false, false);

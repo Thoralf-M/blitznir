@@ -55,9 +55,11 @@ impl Panel {
             .filter(|b| b.fits(&text)); // else the mouse, by the text it just selected
         {
             let mut v = lock(&self.view);
-            if v.ui.opened != opened {
+            // a newer open, quick action or dictation has its own selection
+            if v.copying != opened {
                 return;
             }
+            v.copying = 0;
             v.ui.chatting |= pick && text.trim().is_empty();
             v.ui.selection = Some(text.clone());
             v.ui.editable = editable;
@@ -93,6 +95,7 @@ impl Panel {
         ui.composer.set("");
         ui.restore(state, &cfg);
         let opened = ui.opened;
+        v.copying = opened;
         if mode == Mode::Settings {
             self.load_config(&mut v.ui.config);
             v.ui.debug_log = cfg.log.debug;

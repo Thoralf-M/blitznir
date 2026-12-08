@@ -185,12 +185,16 @@ fn use_focus_follows(ui: State<Ui>, composer: AccessibilityId, editor: Accessibi
 /// The window's own keys, whichever field has the focus.
 fn window_keys(
     (keys, find): (Arc<Panel>, chat_find::ChatFind),
-    (mut picking, thumbs::Shown(mut shown)): (State<bool>, thumbs::Shown),
+    (mut picking, large): (State<bool>, thumbs::Shown),
     ui: State<Ui>,
     (nav, mut peek): (form_nav::FormNav, State<bool>),
 ) -> impl FnMut(Event<KeyboardEventData>) + 'static {
+    let thumbs::Shown(mut shown) = large;
     move |e: Event<KeyboardEventData>| match &e.key {
         Key::Named(NamedKey::Escape) if shown.peek().is_some() => shown.set(None),
+        Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight)) if shown.peek().is_some() => {
+            large.step(*k == NamedKey::ArrowRight);
+        }
         Key::Named(NamedKey::Escape) if picking() => picking.set(false),
         Key::Named(NamedKey::Escape) if find.shown(&ui.peek()) => find.close(),
         Key::Named(NamedKey::Escape) => keys.escape(),
