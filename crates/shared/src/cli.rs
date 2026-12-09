@@ -28,7 +28,7 @@ use std::{
 
 const USAGE: &str = "usage: blitznir            the tray app (hotkeys, dictation)
        blitznir --check    data dir, config, model, permissions, microphone
-       blitznir transcribe <file.wav>... [--model fp32|int8] [--raw]
+       blitznir transcribe <file.wav>... [--model cohere|fp32|int8] [--raw]
          16 kHz WAV → text, the way batch dictation would type it
          (--raw: one decode of the whole file, no segmenting)
        blitznir dictate --mode live|batch [--seconds N] [--wav <file.wav>]
@@ -46,7 +46,7 @@ const USAGE: &str = "usage: blitznir            the tray app (hotkeys, dictation
 
 Every command but --help writes the default config.toml if there is none;
 transcribe and dictate first download the speech model if it is missing
-(fp32 2.6 GB, int8 670 MB, from Hugging Face).
+(cohere 1.4 GB + int8, fp32 2.6 GB, int8 670 MB, from Hugging Face).
 
 BLITZNIR_DATA_DIR=<dir> keeps everything in <dir> instead of the usual
 data folder; BLITZNIR_OPEN_PANEL=<text> starts the tray app with its
@@ -85,9 +85,9 @@ fn check() -> Result<()> {
         "config       {} ({parsed})",
         paths.config().display()
     ))?;
-    let model = cfg.map(|c| c.dictation.model).unwrap_or(SttModel::Fp32);
+    let model = cfg.map(|c| c.dictation.model).unwrap_or(SttModel::Cohere);
     let dir = stt::model_dir(&paths, model);
-    let have = if stt::model_present(&dir, model) {
+    let have = if stt::model_present(&paths, model) {
         "present"
     } else {
         "missing: downloaded on first start"
@@ -119,20 +119,20 @@ fn check() -> Result<()> {
 
 fn model_arg(v: Option<&String>) -> Result<SttModel> {
     match v.map(String::as_str) {
+        Some("cohere") => Ok(SttModel::Cohere),
         Some("fp32") => Ok(SttModel::Fp32),
         Some("int8") => Ok(SttModel::Int8),
         _ => Err(usage()),
     }
 }
 
-fn load(paths: &Paths, model: SttModel) -> Result<stt::Parakeet> {
-    let dir = stt::model_dir(paths, model);
-    stt::ensure_model(&dir, model, &mut |pct| {
+fn load(paths: &Paths, model: SttModel, languages: &[String]) -> Result<Box<dyn Recognizer>> {
+    stt::ensure_model(paths, model, &mut |pct| {
         if pct % 10 == 0 {
             log::info!("… {pct}%");
         }
     })?;
-    stt::Parakeet::load(&dir)
+    stt::load(paths, model, languages)
 }
 
 /// One or more WAVs, the model loaded once; several print "file<TAB>text"
@@ -154,7 +154,7 @@ fn transcribe(args: &[String]) -> Result<()> {
     let paths = Paths::user()?;
     let cfg = Config::load(&paths)?;
     let model = model.unwrap_or(cfg.dictation.model);
-    let mut rec = load(&paths, model)?;
+    let mut rec = load(&paths, model, &cfg.dictation.languages)?;
     let vocab = Vocab::new(&cfg.vocabulary).map_err(Error::Config)?;
     for wav in &wavs {
         let pcm = audio::read_wav(wav)?;
@@ -166,13 +166,17 @@ fn transcribe(args: &[String]) -> Result<()> {
                 .trim()
                 .to_string(),
             false => {
-                let text = segmented(&mut rec, &pcm, SegConfig::from(&cfg.dictation))?;
+                let batch = SegConfig {
+                    live: false,
+                    ..SegConfig::from(&cfg.dictation)
+                };
+                let text = segmented(rec.as_mut(), &pcm, batch)?;
                 vocab.apply(&text).into_owned()
             }
         };
         let audio_s = pcm.len() as f32 / SAMPLE_RATE as f32;
         let took = started.elapsed().as_secs_f32();
-        log::info!("{} {audio_s:.1} s of audio in {took:.1} s", model.as_str());
+        log::info!("{} {audio_s:.1} s of audio in {took:.2} s", model.as_str());
         match wavs.len() {
             1 => out(&text)?,
             _ => out(&format!(
@@ -241,14 +245,14 @@ fn dictate(args: &[String]) -> Result<()> {
         }
         None => (Source::Mic, args.seconds.unwrap_or(DEFAULT_SECONDS)),
     };
-    let rec = load(&paths, cfg.dictation.model)?;
+    let rec = load(&paths, cfg.dictation.model, &cfg.dictation.languages)?;
     let store = Arc::new(Store::new(paths, cfg.dictation.history_max)?);
     let (tx, notes) = mpsc::channel();
     let d = Dictator::new(platform::current(), store, cfg, source, move |n| {
         log::info!("{n:?}");
         let _ = tx.send(n);
     });
-    d.ready(Box::new(rec));
+    d.ready(rec);
     for n in (1..=3).rev() {
         log::info!("typing into the focused app in {n}…");
         std::thread::sleep(Duration::from_secs(1));
@@ -295,7 +299,7 @@ fn listen(args: &[String]) -> Result<()> {
     let paths = Paths::user()?;
     let mut cfg = Config::load(&paths)?;
     cfg.wake.enabled = true;
-    let rec = load(&paths, cfg.dictation.model)?;
+    let rec = load(&paths, cfg.dictation.model, &cfg.dictation.languages)?;
     let tmp = std::env::temp_dir().join(format!("blitznir-listen-{}", std::process::id()));
     let store = Arc::new(Store::new(Paths::new(&tmp), cfg.dictation.history_max)?);
     let screen = Arc::new(FakePlatform::new());
@@ -307,7 +311,7 @@ fn listen(args: &[String]) -> Result<()> {
     let (tx, notes) = mpsc::channel();
     let send = move |n| drop(tx.send(n));
     let d = Dictator::new(target.clone(), store, cfg.clone(), Source::Mic, send);
-    d.ready(Box::new(rec));
+    d.ready(rec);
     let flash = |m: &str| log::info!("flash: {m}");
     let order = |o| {
         log::info!("order: {o:?}");

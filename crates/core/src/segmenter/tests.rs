@@ -1,10 +1,14 @@
 use super::*;
-use crate::platform::fake::{FakeRecognizer, Timeline};
+use crate::platform::{
+    Token,
+    fake::{FakeRecognizer, Timeline},
+};
 use std::sync::{Arc, Mutex};
 
 const CFG: SegConfig = SegConfig {
     silence_rms: 0.01,
     max_s: 15.0,
+    live: true,
 };
 
 /// Consecutive words of `each` seconds from `start`.
@@ -31,7 +35,7 @@ fn timeline(parts: &[Vec<(String, f64, f64)>]) -> Timeline {
 }
 
 /// Feed `pcm` in 0.35 s ticks; returns (tick end time, output) pairs and the final text.
-fn run(rec: &mut FakeRecognizer, pcm: &[f32]) -> (Vec<(f32, Out)>, String) {
+fn run(rec: &mut dyn Recognizer, pcm: &[f32]) -> (Vec<(f32, Out)>, String) {
     let mut seg = Segmenter::new(CFG);
     let mut outs = vec![];
     for (i, chunk) in pcm.chunks(TICK).enumerate() {
@@ -62,6 +66,57 @@ fn silence_is_never_decoded() {
     assert_eq!(rec.calls, 0);
     assert_eq!(text, "");
     assert!(commits(&outs).is_empty());
+}
+
+#[test]
+fn batch_decodes_only_where_a_segment_ends_and_commits_the_same_text() {
+    let text: Vec<String> = (0..34).map(|i| format!("w{i}")).collect();
+    let t = timeline(&[
+        words_from("a b c d e f g h", 0.0, 0.4),
+        words_from(&text.join(" "), 4.0, 0.5),
+    ]);
+    let mut live = t.recognizer();
+    let (_, live_text) = run(&mut live, &t.audio(22.0));
+    let mut batch = t.recognizer();
+    let mut seg = Segmenter::new(SegConfig { live: false, ..CFG });
+    for chunk in t.audio(22.0).chunks(TICK) {
+        seg.push(&mut batch, chunk).unwrap();
+    }
+    assert_eq!(seg.finish(&mut batch, &[]).unwrap(), live_text);
+    assert!(
+        batch.calls <= 4,
+        "a pause, a cap, the end: {} decodes",
+        batch.calls
+    );
+    assert!(live.calls > 40);
+}
+
+/// Keeps the fake's words, previews each as "x" (the third preview fails); counts the previews.
+struct TwoPass(FakeRecognizer, usize);
+
+impl Recognizer for TwoPass {
+    fn transcribe(&mut self, pcm: &[f32]) -> Result<Vec<Token>> {
+        self.0.transcribe(pcm)
+    }
+
+    fn preview(&mut self, pcm: &[f32]) -> Result<Vec<Token>> {
+        self.1 += 1;
+        if self.1 == 3 {
+            return Err(crate::Error::Stt("ORT".into()));
+        }
+        let x = |t: Token| Token::new(" x", t.end_s);
+        Ok(self.0.transcribe(pcm)?.into_iter().map(x).collect())
+    }
+}
+
+#[test]
+fn live_ticks_preview_a_failed_preview_is_skipped_and_only_the_kept_text_is_transcribed() {
+    let t = timeline(&[words_from("a b c d e f g h", 0.0, 0.4)]);
+    let mut rec = TwoPass(t.recognizer(), 0);
+    let (outs, text) = run(&mut rec, &t.audio(5.0));
+    assert_eq!(commits(&outs)[0].1, "a b c d e f g h ");
+    assert_eq!(text, "a b c d e f g h");
+    assert!(rec.1 > 5 && rec.0.calls - rec.1 <= 2, "the cut and the end");
 }
 
 #[test]
@@ -162,8 +217,8 @@ fn a_word_reheard_in_music_never_grows_the_segment() {
 
 #[test]
 fn overlap_duplicates_are_skipped_by_time_then_by_text() {
-    // voice 0–3 s, then silence: the cut at 3.5 s re-feeds 1.5–3.5 s, skip = 2.0 s
-    let t = Timeline::new(&[("x", 0.0, 3.0)]);
+    // voice 0–3 s, a pause, voice again: the cut at 3.5 s re-feeds 1.5–3.5 s, skip = 2.0 s
+    let t = Timeline::new(&[("x", 0.0, 3.0), ("y", 3.8, 4.2)]);
     let mut rec = FakeRecognizer::new(|pcm| {
         let (start, dur) = (Timeline::offset(pcm), secs(pcm.len()));
         let script: &[(&str, f32)] = if start == 0.0 {

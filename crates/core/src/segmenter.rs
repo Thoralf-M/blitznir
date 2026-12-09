@@ -16,8 +16,12 @@
 //! restored if the pause lasted ≥ 1.2 s, or else if the next segment's first
 //! decode, hearing the boundary with words on both sides, writes it.
 //!
-//! A buffer without a single voiced 50 ms frame is never decoded: the int8
-//! model invents "Thank you." on silence.
+//! A tick that ends no segment decodes with `Recognizer::preview`, one that commits (and the
+//! last decode) with `transcribe`: a slow, accurate model writes only what is kept.
+//!
+//! A segment without a voiced 50 ms frame since the last pause cut is never decoded: the int8
+//! model invents "Thank you." on silence, and a pause cut's re-fed overlap is already committed
+//! (in a long pause the segment regrows to 3 s and cut again, decoding it once more).
 
 use crate::{
     Result,
@@ -50,6 +54,11 @@ pub struct SegConfig {
     pub silence_rms: f32,
     /// Hard cap on one segment, seconds.
     pub max_s: f32,
+    /// Every tick decodes, for text while speaking; false (batch): only a tick that ends a
+    /// segment does. The committed text is the same: a cut commits that tick's decode. 15
+    /// dictations (183 s) through `blitznir transcribe`: Parakeet 93.8 s ticking, 8.7 s in one
+    /// decode each, since a 15 s segment was decoded ~40 times.
+    pub live: bool,
 }
 
 impl From<&Dictation> for SegConfig {
@@ -57,6 +66,7 @@ impl From<&Dictation> for SegConfig {
         SegConfig {
             silence_rms: d.silence_rms,
             max_s: d.segment_max_s,
+            live: true,
         }
     }
 }
@@ -121,6 +131,8 @@ pub struct Segmenter {
     /// 0.4 s — rare, and the duplicates were not.
     skip_s: f32,
     silence_ms: u32,
+    /// A voiced frame came since the last pause cut: there is something to decode.
+    spoke: bool,
     /// A sentence dot stripped at a pause cut, fate undecided.
     pending_dot: bool,
     /// Speech resumed after a shorter pause: the next decode decides the dot.
@@ -140,6 +152,7 @@ impl Segmenter {
             seg: vec![],
             skip_s: 0.0,
             silence_ms: 0,
+            spoke: false,
             pending_dot: false,
             recheck_dot: false,
             committed: String::new(),
@@ -161,7 +174,10 @@ impl Segmenter {
         }
         let chunk = std::mem::take(&mut self.pending);
         self.absorb(&chunk);
-        self.decode(rec)?;
+        if !self.cfg.live && !self.cut_due() {
+            return Ok(vec![]);
+        }
+        self.decode(rec, !self.cut_due())?;
         let hyp = self.text(self.skip_s, f32::INFINITY);
         let target = smart_join(&self.committed, &stable_prefix(&self.prev_hyp, &hyp));
         let guess = smart_join(&self.committed, &hyp);
@@ -177,7 +193,7 @@ impl Segmenter {
         let mut rest = std::mem::take(&mut self.pending);
         rest.extend_from_slice(tail);
         self.absorb(&rest);
-        self.decode(rec)?;
+        self.decode(rec, false)?;
         let last = self.text(self.skip_s, f32::INFINITY);
         let joined = smart_join(&self.committed, &last);
         // nothing new after the pause (at most a re-heard "done." the join
@@ -213,17 +229,24 @@ impl Segmenter {
             }
             self.pending_dot = false;
             self.silence_ms = 0;
+            self.spoke = true;
         }
     }
 
-    fn decode(&mut self, rec: &mut dyn Recognizer) -> Result<()> {
-        let voiced = self
-            .seg
-            .chunks(FRAME)
-            .any(|f| rms(f) >= self.cfg.silence_rms);
-        self.words = if voiced {
+    fn decode(&mut self, rec: &mut dyn Recognizer, preview: bool) -> Result<()> {
+        self.words = if self.spoke {
             let at = std::time::Instant::now();
-            let heard = rec.transcribe(&self.seg)?;
+            let heard = match preview {
+                // a live preview is redone next tick: a failed one keeps the last words
+                true => match rec.preview(&self.seg) {
+                    Ok(heard) => heard,
+                    Err(e) => {
+                        log::warn!("preview failed, the last text kept: {e}");
+                        return Ok(());
+                    }
+                },
+                false => rec.transcribe(&self.seg)?,
+            };
             let secs = self.seg.len() as f32 / SAMPLE_RATE as f32;
             log::debug!(target: crate::SAID, "decode: {secs:.1} s in {} ms", at.elapsed().as_millis());
             words(heard)
@@ -264,14 +287,24 @@ impl Segmenter {
         text.trim().to_string()
     }
 
+    /// A pause long enough, in a segment long enough, ends it.
+    fn paused(&self) -> bool {
+        self.silence_ms >= SEGMENT_SILENCE_MS && self.seg.len() >= SEGMENT_MIN
+    }
+
+    /// This tick ends the segment: a pause or the cap.
+    fn cut_due(&self) -> bool {
+        self.paused() || secs(self.seg.len()) >= self.cfg.max_s
+    }
+
     /// End the segment at a pause or the cap: commit its text and restart
     /// from the overlap. Returns the committed text when it changed.
     fn cut(&mut self) -> Option<String> {
-        let len = self.seg.len();
-        let pause = self.silence_ms >= SEGMENT_SILENCE_MS && len >= SEGMENT_MIN;
-        if !pause && secs(len) < self.cfg.max_s {
+        if !self.cut_due() {
             return None;
         }
+        let len = self.seg.len();
+        let pause = self.paused();
         // At a pause every word is finished: commit them all. At the cap
         // (mid-speech) hold back the overlap for the next segment to re-hear.
         let cut = if pause {
@@ -327,6 +360,7 @@ impl Segmenter {
         self.prev_hyp.clear();
         self.words.clear();
         self.recheck_dot = false; // the re-fed boundary is another one now
+        self.spoke &= !pause; // a cap cut re-feeds words not yet committed
         changed.then(|| self.committed.clone())
     }
 }

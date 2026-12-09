@@ -22,6 +22,7 @@ pub mod places;
 pub mod platform;
 pub mod segmenter;
 pub mod sky;
+pub mod speech;
 pub mod store;
 pub mod tasks;
 pub mod textproc;

@@ -45,7 +45,8 @@ pub const SECTIONS: &[Section] = &[
         title: "Dictation",
         about: "Speech becomes text on this computer; your voice is never sent anywhere.",
         fields: &[
-            f("dictation", "model", "Speech model", "fp32: most accurate, 2.6 GB. int8: 670 MB, more mistakes", Kind::Choice(&["fp32", "int8"])),
+            f("dictation", "model", "Speech model", "cohere: most accurate, 1.4 GB + Parakeet int8 for live text. fp32 (2.6 GB) and int8 (670 MB): Parakeet", Kind::Choice(&["cohere", "fp32", "int8"])),
+            f("dictation", "languages", "Languages", "Cohere: the languages you speak, comma-separated codes (en, de, fr, …); one = always that one", Kind::List).advanced(),
             f("dictation", "auto_copy", "Copy every dictation", "Also put it on the clipboard", Kind::Bool),
             f("dictation", "end_period", "Period at the end", "Off: no period after the last sentence; those between sentences stay", Kind::Bool),
             f("dictation", "rewrite", "Rewrite every dictation", "A prompt the picked model runs on each dictation when it ends; {text} is the dictation. Empty = off", Kind::Long)

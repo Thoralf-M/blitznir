@@ -322,9 +322,10 @@ fn a_failing_recognizer_keeps_the_committed_text() {
         }
         Ok(t.tokens(pcm))
     });
+    // it fails once "I live…" is heard; the 1.6 s pause before it gave "Anna" its dot
     let text = session(&e, &mut rec, speech().1, &opts(true));
-    assert_eq!(text, "Hello my name is Anna");
-    assert_eq!(e.store.history()[0].text, "Hello my name is Anna");
+    assert_eq!(text, "Hello my name is Anna.");
+    assert_eq!(e.store.history()[0].text, "Hello my name is Anna.");
     assert_eq!(std::fs::read_to_string(e.paths.recording()).unwrap(), "");
 }
 

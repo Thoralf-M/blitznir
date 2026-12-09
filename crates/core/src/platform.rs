@@ -211,8 +211,14 @@ impl Token {
 }
 
 pub trait Recognizer: Send {
-    /// Decode 16 kHz mono audio in one pass.
+    /// Decode 16 kHz mono audio in one pass: the text that is kept.
     fn transcribe(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>>;
+
+    /// Text shown while speaking, replaced by `transcribe`'s at the segment's end: a model too
+    /// slow to re-decode every tick hands this to a faster one.
+    fn preview(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
+        self.transcribe(pcm16k)
+    }
 }
 
 /// `s` as one POSIX shell word: `[capture] cmd` gets its `{path}` this way.

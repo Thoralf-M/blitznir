@@ -23,6 +23,12 @@ hound = "3.5"
 log.workspace = true
 # pinned: this exact version was measured (ParakeetTDT, TimestampMode::Tokens)
 parakeet-rs = "=0.3.8"
+# Cohere Transcribe 2 (stt/cohere.rs): the ONNX runtime, tokenizer and FFT parakeet-rs already
+# brings, with its exact ort version and features (ort-sys must not rebuild: its build script
+# downloads the runtime)
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "ndarray"] }
+realfft = "3"
+tokenizers = { version = "0.23.1", default-features = false, features = ["onig"] }
 reqwest = { workspace = true, features = ["blocking"] }
 # device rate → 16 kHz when the microphone cannot run at 16 kHz itself
 rubato = "5"

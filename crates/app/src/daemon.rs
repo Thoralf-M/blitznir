@@ -302,17 +302,18 @@ fn hooks(
 /// Download if needed, load, hand the model to the dictator.
 fn load_model(paths: &Paths, cfg: &Config, dictator: Arc<Dictator>, tray: Arc<Tray>) -> Result<()> {
     let model = cfg.dictation.model;
-    let dir = stt::model_dir(paths, model);
+    let languages = cfg.dictation.languages.clone();
+    let paths = paths.clone();
     thread::Builder::new().name("model".into()).spawn(move || {
-        let loaded = stt::ensure_model(&dir, model, &mut |pct| {
+        let loaded = stt::ensure_model(&paths, model, &mut |pct| {
             tray.show(&format!("Downloading model {pct}%"));
         })
         .and_then(|()| {
             tray.set_phase(Phase::Loading);
-            stt::Parakeet::load(&dir)
+            stt::load(&paths, model, &languages)
         });
         match loaded {
-            Ok(rec) => dictator.ready(Box::new(rec)),
+            Ok(rec) => dictator.ready(rec),
             Err(e) => {
                 log::error!("speech model: {e}");
                 tray.show("No speech model: see blitznir.log");

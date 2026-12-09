@@ -17,6 +17,16 @@ impl Config {
             return Err("hotkeys.double_tap_ms must be between 100 and 2000".into());
         }
         let d = &self.dictation;
+        if d.languages.is_empty()
+            || d.languages
+                .iter()
+                .any(|l| !crate::speech::LANGUAGES.contains(&l.as_str()))
+        {
+            return Err(format!(
+                "dictation.languages: one or more of {}",
+                crate::speech::LANGUAGES.join(", ")
+            ));
+        }
         if d.history_max == 0 {
             return Err("dictation.history_max must be at least 1".into());
         }

@@ -14,7 +14,7 @@ Dictation that sends your voice to a server is slow to start and not yours. Rewr
 copying it into a chat window and back is five steps too many. Blitznir does both from a
 double-tap, in whatever app you are typing in:
 
-- Speech is recognized on your machine with Parakeet Ultra (25 European languages).
+- Speech is recognized on your machine with Cohere Transcribe 2 (14 languages, `[dictation] languages`).
 - Rewrite, translate and chat go to an OpenAI-compatible server you choose: LM Studio, oMLX,
   a llama.cpp server, Ollama. With a local model nothing leaves the machine.
 - The result replaces the selection: no copy, no paste, no window switching.
@@ -71,7 +71,7 @@ scripts/install-macos.sh --force    # replace an existing one (the old one goes 
 
 Open the app: its menu lists the permissions it still needs (Input Monitoring for the hotkeys,
 Accessibility for typing and paste-back, Screen Recording for screenshots only; the microphone is
-asked on the first recording). The first start downloads the speech model (2.6 GB). Tick
+asked on the first recording). The first start downloads the speech models (2.1 GB). Tick
 **Start at login** in the menu.
 
 **Signing.** Without a certificate the app is signed ad hoc, and macOS asks for every permission
@@ -110,7 +110,7 @@ Everything lives in one folder: `~/Library/Application Support/Blitznir` on macO
 | `history.json` | recent dictations and replacements |
 | `recording.txt` | the text of a dictation in progress, recovered at the next start after a crash |
 | `chats.json`, `images/` | saved chats and their images |
-| `models/parakeet-ultra/` | the speech model, `fp32/` (2.6 GB) or `int8/` (670 MB) |
+| `models/cohere-transcribe-2/`, `parakeet-ultra/` | the speech models (Cohere 1.4 GB, Parakeet int8 0.67 GB for live text) |
 | `blitznir.log` | the log |
 
 ## Privacy
@@ -134,17 +134,17 @@ Everything lives in one folder: `~/Library/Application Support/Blitznir` on macO
 - `crates/app/tests/ui.rs` drives the real UI headless: no window, nothing on your screen.
 - `cargo run -p blitznir` runs it unbundled (the terminal's permissions);
   `blitznir transcribe file.wav` turns a 16 kHz WAV into text; `blitznir --help` lists the rest.
-  Like the app, these commands write a default `config.toml` and download the speech model
-  (2.6 GB) the first time.
+  Like the app, these commands write a default `config.toml` and download the speech models
+  (2.1 GB) the first time.
 - [CLAUDE.md](CLAUDE.md): the rules for changing this repo (for people and coding agents).
 
 ## Credits
 
-- Speech: [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by moondream, a post-train of
-  [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
-  ONNX by [Masterx](https://huggingface.co/Masterx/parakeet-tdt-0.6b-ultra-onnx) on istupakov's graphs, run with parakeet-rs.
+- Speech: [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) by Cohere Labs, Apache-2.0; 4-bit ONNX
+  and CTC head by [rjwittams](https://huggingface.co/rjwittams/cohere-transcribe-2-onnx-q4), tokenizer from LucaR84's export.
+  Live text and option: [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by moondream ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), ONNX by Masterx, parakeet-rs.
 - Windows: [Freya](https://github.com/marc2332/freya) by [@marc2332](https://github.com/marc2332). Sounds: thunder-synth.
 
 ## License
 
-[Apache-2.0](LICENSE). The speech model keeps its own license (CC BY 4.0, above).
+[Apache-2.0](LICENSE). The speech models keep their own licenses (above).

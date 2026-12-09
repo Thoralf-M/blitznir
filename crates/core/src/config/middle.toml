@@ -6,9 +6,13 @@ undo = []                  # take back the last replace; the original goes on th
 double_tap_ms = 450        # max time between the two taps
 
 [dictation]
-# "fp32" (2.6 GB download) is the most accurate;
-# "int8" (670 MB) is smaller and makes more mistakes.
-model = "fp32"
+# "cohere": Cohere Transcribe 2 (1.4 GB download), the most accurate, with Parakeet
+# int8 (670 MB) for the live text; "fp32" (2.6 GB) and "int8": Parakeet Ultra alone.
+model = "cohere"
+# What Cohere writes: one language = always that one; several = it detects
+# which, and text in a script none of them uses (Japanese from a video) is
+# dropped. ar de el en es fr it ja ko nl pl pt vi zh
+languages = ["en", "de"]
 auto_copy = false          # also put every dictation on the clipboard
 end_period = false         # a period after the last sentence; those between sentences stay
 history_max = 10           # recent results kept of each: dictations; rewrites, translations, write-outs

@@ -76,6 +76,8 @@ pub struct Hotkeys {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SttModel {
+    /// Cohere Transcribe 2 (Parakeet int8 for the live text); Fp32 and Int8: Parakeet alone.
+    Cohere,
     Fp32,
     Int8,
 }
@@ -83,6 +85,7 @@ pub enum SttModel {
 impl SttModel {
     pub fn as_str(self) -> &'static str {
         match self {
+            SttModel::Cohere => "cohere",
             SttModel::Fp32 => "fp32",
             SttModel::Int8 => "int8",
         }
@@ -93,6 +96,9 @@ impl SttModel {
 #[serde(deny_unknown_fields, default)]
 pub struct Dictation {
     pub model: SttModel,
+    /// What Cohere may write: one = always that language; several = it detects the language,
+    /// and text in a script none of these is written in is dropped.
+    pub languages: Vec<String>,
     pub auto_copy: bool,
     /// A period after a dictation's last sentence; those between stay either way.
     pub end_period: bool,
@@ -220,7 +226,8 @@ impl Default for Hotkeys {
 impl Default for Dictation {
     fn default() -> Self {
         Self {
-            model: SttModel::Fp32,
+            model: SttModel::Cohere,
+            languages: vec!["en".into(), "de".into()],
             auto_copy: false,
             end_period: false,
             history_max: 10,

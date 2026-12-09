@@ -44,7 +44,8 @@ fn default_toml_parses_to_the_built_in_defaults() {
     );
     let names: Vec<&str> = cfg.endpoints.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["LM Studio", "Ollama", "oMLX"]);
-    assert_eq!(cfg.dictation.model, SttModel::Fp32);
+    assert_eq!(cfg.dictation.model, SttModel::Cohere);
+    assert_eq!(cfg.dictation.languages, ["en", "de"]);
     assert_eq!(cfg.llm.hide_models, HIDE_MODELS);
 }
 
@@ -307,4 +308,14 @@ fn the_dictation_rewrite_runs_on_click_or_as_it_ends() {
         .dictation;
     let both = (blank.rewrite_prompt(), blank.rewrite_on_click());
     assert_eq!(both, (None, None), "blank is off");
+}
+
+#[test]
+fn languages_must_be_the_models_codes() {
+    let bad = DEFAULT_TOML.replace(r#"languages = ["en", "de"]"#, r#"languages = ["en", "xx"]"#);
+    assert!(Config::parse(&bad).is_err());
+    let none = DEFAULT_TOML.replace(r#"languages = ["en", "de"]"#, "languages = []");
+    assert!(Config::parse(&none).is_err());
+    let one = DEFAULT_TOML.replace(r#"languages = ["en", "de"]"#, r#"languages = ["fr"]"#);
+    assert_eq!(Config::parse(&one).unwrap().dictation.languages, ["fr"]);
 }

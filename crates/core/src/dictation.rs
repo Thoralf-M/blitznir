@@ -130,7 +130,10 @@ impl Opts {
         let d = &cfg.dictation;
         Opts {
             live,
-            seg: SegConfig::from(d),
+            seg: SegConfig {
+                live,
+                ..SegConfig::from(d)
+            },
             hold: !live && d.rewrite_prompt().is_some(),
             auto_copy: d.auto_copy,
             end_period: d.end_period,

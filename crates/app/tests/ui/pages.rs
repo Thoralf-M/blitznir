@@ -43,7 +43,7 @@ pub fn settings_are_pages_with_advanced_folded(proxy: &LaunchProxy) {
         paragraph_with(&t, "Silence level").is_none(),
         "folded under Advanced"
     );
-    press_label(&mut t, "Advanced (3)");
+    press_label(&mut t, "Advanced (4)");
     assert!(paragraph_with(&t, "Silence level").is_some(), "unfolded");
     press_label(&mut t, "Effects");
     press_label(&mut t, "Dictation");
