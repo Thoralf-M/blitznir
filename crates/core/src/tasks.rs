@@ -1,5 +1,5 @@
 //! Prompts and request bodies of every LLM task (here only; golden copies in
-//! `fixtures/prompts.md`), the translate direction's check, the picker's filter.
+//! `fixtures/prompts.md`), the picker's filter.
 
 use crate::{
     config::{Config, DEFAULT_TOML, Translate},
@@ -9,7 +9,6 @@ use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 mod fix;
 mod flow;
-mod german;
 mod goto;
 mod tidy;
 mod title;
@@ -18,9 +17,6 @@ pub use flow::{
     IMAGE_QUESTION, Kind, STILL_COPYING, cannot_run, retryable, translate_pastes, translates_typed,
     translation_turn,
 };
-#[cfg(test)]
-use german::GERMAN_WORDS;
-pub use german::looks_german;
 pub use goto::{GOTO_PROMPT, goto_body, goto_pick};
 pub use tidy::{TIDY_PROMPT, TIDY_WORDS, tidy_body, tidy_cut};
 pub use title::{TITLE_MAX, TITLE_PROMPT, clean_title, title_body};
@@ -108,17 +104,14 @@ const IMAGE_TASK_TRANSCRIBE: &str = "Transcribe it faithfully, silently fixing d
 /// Before a rewrite of a selected text with image(s): context, not input.
 const IMAGE_CONTEXT: &str = "The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.";
 
-/// One cheap call decides the translate direction BEFORE translating: told
-/// "translate to the other language", a small model hands German back unchanged.
-pub const LANG_DETECT_PROMPT: &str = "\
-Answer with exactly one word: is the following text written in {lang}? \
-Answer \"yes\" or \"no\".
-
-TEXT:
-{text}";
-
-pub const TRANSLATE_PROMPT: &str = "Translate the text from {src} into {dst}. Preserve the meaning, tone, \
-formatting and level of formality. Output only the {dst} translation, nothing else.";
+/// One request decides the direction and translates: told to decide silently
+/// and never answer in the text's own language, Qwen4 translated 36 of 36
+/// (German, English, French, mixed, "Ja."); "if German …, otherwise …" alone
+/// left "Ja." German 3 of 3 and sent French into English 2 of 3.
+pub const TRANSLATE_PROMPT: &str = "First decide silently whether the text is {home}. If it is {home}, \
+translate it into {other}. If it is in any other language, translate it into {home}. Never output \
+the text in its original language. Preserve the meaning, tone, formatting and level of formality. \
+Output only the translation, nothing else.";
 
 /// The Settings editor's instruction. The user message holds the default
 /// file (every key, documented), the current file and the instruction.
@@ -288,18 +281,6 @@ fn parts(text: &str, images: &[String]) -> Value {
     Value::Array(text_part.into_iter().chain(image_parts).collect())
 }
 
-/// Is `text` in the home language? Answered in one word.
-pub fn lang_check_body(model: &str, home: &str, text: &str) -> Value {
-    let head: String = text.chars().take(2000).collect();
-    json!({
-        "model": model,
-        "messages": [{"role": "user", "content": fill(LANG_DETECT_PROMPT, &[("lang", home), ("text", &head)])}],
-        "temperature": 0.0,
-        "max_tokens": 8 + REASONING_HEADROOM,
-        "chat_template_kwargs": {"enable_thinking": false},
-    })
-}
-
 /// One chat message as sent: `images` are data URLs.
 pub struct Turn<'a> {
     pub role: &'a str,
@@ -363,27 +344,9 @@ pub fn add_notes(body: &mut Value, notes: &str) {
     }
 }
 
-/// The translate direction from the language check's answer. When the check
-/// failed and home is German, an umlaut/stopword count decides; for another
-/// home language the text is taken as foreign.
-pub fn is_home(answer: &str, home: &str, text: &str) -> bool {
-    let a = answer.trim().trim_matches('.').to_lowercase();
-    if a.starts_with("yes") || a.starts_with("ja") {
-        return true;
-    }
-    if a.starts_with("no") || a.starts_with("nein") {
-        return false;
-    }
-    matches!(home.trim().to_lowercase().as_str(), "german" | "deutsch") && looks_german(text)
-}
-
 /// Translate's instruction: home → other, anything else → home.
-pub fn translate_instruction(from_home: bool, t: &Translate) -> String {
-    let (src, dst) = match from_home {
-        true => (t.home.as_str(), t.other.as_str()),
-        false => ("its original language", t.home.as_str()),
-    };
-    TRANSLATE_PROMPT.replace("{src}", src).replace("{dst}", dst)
+pub fn translate_instruction(t: &Translate) -> String {
+    fill(TRANSLATE_PROMPT, &[("home", &t.home), ("other", &t.other)])
 }
 
 /// `[llm] hide_models`, case-insensitive.

@@ -34,7 +34,7 @@ impl Panel {
         log::info!("translate: {} typed chars, as a chat", text.chars().count());
         let work = move |me: &Panel, cancel: &CancellationToken| {
             let c = &me.client;
-            let i = me.block_on(c.direction(&ep, &cfg, &model, &text, cancel))?;
+            let i = tasks::translate_instruction(&cfg.translate);
             let body = tasks::rewrite_body(&cfg, &model, &text, "", Some(&i), &[]);
             me.block_on(c.stream(&ep, body, &mut me.deltas(cancel), cancel))
         };

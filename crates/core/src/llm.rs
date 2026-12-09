@@ -268,68 +268,6 @@ impl Client {
         let cap = body["max_tokens"].as_u64().unwrap_or(0) as usize;
         self.answer(ep, (body, cap), calls, cancel).await
     }
-
-    /// Translate: ask which language `text` is in, then translate in that direction.
-    /// Images are context for a text, else what is read; with no text there is nothing to ask.
-    #[allow(clippy::too_many_arguments)] // one request's inputs, each distinct
-    pub async fn translate(
-        &self,
-        ep: &Endpoint,
-        cfg: &Config,
-        model: &str,
-        text: &str,
-        images: &[String],
-        on_delta: &mut OnDelta<'_>,
-        cancel: &CancellationToken,
-    ) -> Result<String> {
-        let instruction = self.direction(ep, cfg, model, text, cancel).await?;
-        self.stream(
-            ep,
-            tasks::rewrite_body(cfg, model, text, "", Some(&instruction), images),
-            on_delta,
-            cancel,
-        )
-        .await
-    }
-
-    /// Translate's instruction for `text`, in the direction its language check says.
-    pub async fn direction(
-        &self,
-        ep: &Endpoint,
-        cfg: &Config,
-        model: &str,
-        text: &str,
-        cancel: &CancellationToken,
-    ) -> Result<String> {
-        let home = &cfg.translate.home;
-        let answer = if text.trim().is_empty() {
-            String::new()
-        } else {
-            self.lang_check(ep, model, home, text, cancel).await?
-        };
-        let from_home = tasks::is_home(&answer, home, text);
-        Ok(tasks::translate_instruction(from_home, &cfg.translate))
-    }
-
-    /// The one-word answer, or "" when the check failed (then a guess decides).
-    async fn lang_check(
-        &self,
-        ep: &Endpoint,
-        model: &str,
-        home: &str,
-        text: &str,
-        cancel: &CancellationToken,
-    ) -> Result<String> {
-        let body = tasks::lang_check_body(model, home, text);
-        match self.stream(ep, body, &mut |_| {}, cancel).await {
-            Err(Error::Cancelled) => Err(Error::Cancelled),
-            Err(e) => {
-                log::warn!("language check failed ({e}) — guessing");
-                Ok(String::new())
-            }
-            Ok(a) => Ok(a),
-        }
-    }
 }
 
 /// One endpoint's answer for the model picker.

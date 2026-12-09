@@ -136,7 +136,7 @@ impl Panel {
             let mut on = me.deltas(cancel);
             let c = &me.client;
             let (own, i) = if translate {
-                let i = me.block_on(c.direction(&ep, &cfg, &model, &text, cancel))?;
+                let i = tasks::translate_instruction(&cfg.translate);
                 lock(&kept).prompt = Some(i.clone());
                 (String::new(), i)
             } else {

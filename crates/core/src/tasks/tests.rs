@@ -43,7 +43,6 @@ fn prompts_are_verbatim() {
         ("## Chat with a selection", CHAT_SYSTEM_PROMPT),
         ("## Chat without a selection", CHAT_PLAIN_SYSTEM),
         ("## Image rewrite", REWRITE_IMAGE_PROMPT),
-        ("## Language check", LANG_DETECT_PROMPT),
         ("## Translate", TRANSLATE_PROMPT),
     ] {
         assert_eq!(value, block(&md, heading, "```text", 0), "{heading}");
@@ -80,34 +79,10 @@ fn fill_replaces_plainly_and_appends_a_lost_text() {
 #[test]
 fn translate_direction() {
     let md = prompts_md();
-    let t = Translate::default();
     assert_eq!(
-        translate_instruction(true, &t),
+        translate_instruction(&Translate::default()),
         block(&md, "## Translate", "```text", 1)
     );
-    assert_eq!(
-        translate_instruction(false, &t),
-        block(&md, "## Translate", "```text", 2)
-    );
-    assert!(is_home("Yes.", "German", "anything"));
-    assert!(is_home(" ja", "German", "anything"));
-    assert!(!is_home("No", "German", "Das ist ein Test"));
-    assert!(!is_home("nein.", "German", "Das ist ein Test"));
-    // no usable answer: the German heuristic, for a German home only
-    assert!(is_home("", "german ", "Das ist ein Test"));
-    assert!(!is_home("maybe", "Deutsch", "The quick brown fox"));
-    assert!(!is_home("", "French", "Das ist ein Test"));
-}
-
-#[test]
-fn looks_german_vectors() {
-    let md = prompts_md();
-    for (text, want) in vectors(&block(&md, "## German heuristic", "```json", 0)) {
-        assert_eq!(looks_german(&text), want.as_bool().unwrap(), "{text:?}");
-    }
-    assert_eq!(GERMAN_WORDS.len(), 58);
-    let listed = block(&md, "The function words, sorted", "```text", 0);
-    assert_eq!(GERMAN_WORDS.join(" "), listed);
 }
 
 #[test]
@@ -164,18 +139,6 @@ fn request_bodies_follow_the_table() {
     assert_eq!(
         img["messages"][0]["content"][1]["image_url"]["url"],
         "data:image/png;base64,AA"
-    );
-    let lang = lang_check_body("m", "German", &"ö".repeat(3000));
-    assert_eq!(
-        (lang["temperature"].as_f64(), lang["max_tokens"].as_u64()),
-        (Some(0.0), Some(2056))
-    );
-    assert!(lang.get("top_p").is_none());
-    assert!(
-        lang["messages"][0]["content"]
-            .as_str()
-            .unwrap()
-            .ends_with(&"ö".repeat(2000))
     );
 }
 

@@ -47,30 +47,16 @@ With a selected text, the image(s) are context instead: this goes before the rew
 The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.
 ```
 
-## Language check
-
-```text
-Answer with exactly one word: is the following text written in {lang}? Answer "yes" or "no".
-
-TEXT:
-{text}
-```
-
 ## Translate
 
-The instruction, then rendered with home German and other English: from
-home, then to home.
+The instruction, then rendered with home German and other English.
 
 ```text
-Translate the text from {src} into {dst}. Preserve the meaning, tone, formatting and level of formality. Output only the {dst} translation, nothing else.
+First decide silently whether the text is {home}. If it is {home}, translate it into {other}. If it is in any other language, translate it into {home}. Never output the text in its original language. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
 ```
 
 ```text
-Translate the text from German into English. Preserve the meaning, tone, formatting and level of formality. Output only the English translation, nothing else.
-```
-
-```text
-Translate the text from its original language into German. Preserve the meaning, tone, formatting and level of formality. Output only the German translation, nothing else.
+First decide silently whether the text is German. If it is German, translate it into English. If it is in any other language, translate it into German. Never output the text in its original language. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
 ```
 
 ## Model filter
@@ -110,36 +96,6 @@ Vectors `[id, offered]`:
 ["multiple-choice-7b", true]
 ["fasttsmodel", false]
 ["", true]
-```
-
-## German heuristic
-
-Vectors `[text, looks German]`:
-
-```json
-["Das ist ein Test", true]
-["Hallo, wie geht es dir?", false]
-["Straße", true]
-["Hello World über", true]
-["The quick brown fox", false]
-["I am in the office", true]
-["Ich bin hier", true]
-["was ist das", true]
-["HALLO DAS IST GUT", true]
-["Café au lait", false]
-["12345", false]
-["", false]
-["Die Katze schläft", true]
-["Wir sehen uns morgen", true]
-["We will see you tomorrow at noon", false]
-["Er kommt nicht", true]
-["One two three four five six in", false]
-```
-
-The function words, sorted:
-
-```text
-aber als auch auf bei das dass dem den der des die du durch ein eine einem einen er für haben hat hatte hier ich ihr im in ist jetzt mehr mit nach nicht noch nur oder ohne schon sehr sein sich sie sind und unter von vor war waren weil wenn werden wir wird wurde zu über
 ```
 
 ## Unwrap
