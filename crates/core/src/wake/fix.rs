@@ -72,9 +72,18 @@ pub fn split_fix(text: &str, setting: &str) -> Option<(String, String)> {
 
 /// The instruction after `setting`'s phrase said alone at `text`'s start:
 /// an utterance of its own ("Blitz fix, delete the last word"), or None.
+/// One short word before it is a breath the model wrote ("Ein Blitz-Edit?",
+/// "And blitz edit."), as [`is_command`](super::is_command) takes it; a
+/// sentence of its own before it ("Ja. Blitz edit.") is not.
 pub fn fix_instruction(text: &str, setting: &str) -> Option<String> {
+    let breath = |kept: &str| {
+        !kept.contains(char::is_whitespace)
+            && super::sound::letters(kept).chars().count() <= 4
+            && !kept.ends_with(['.', '!', '?'])
+            && !super::hey_first(text)
+    };
     find_fix(text, setting)
-        .filter(|(kept, _)| kept.is_empty())
+        .filter(|(kept, _)| kept.is_empty() || breath(kept))
         .map(|(_, instruction)| instruction)
 }
 
@@ -211,6 +220,22 @@ mod tests {
             "Блицфикс.",
         ] {
             assert_eq!(fix_instruction(t, FIX).as_deref(), Some(""), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_breath_word_before_the_phrase_still_opens_a_fix() {
+        // Cohere's takes of the owner's "blitz edit" alone
+        let edit = "blitz edit";
+        for t in ["Ein Blitz-Edit?", "Ein Blitz-Edit.", "And blitz edit."] {
+            assert_eq!(fix_instruction(t, edit).as_deref(), Some(""), "{t}");
+        }
+        for t in [
+            "Ja. Blitz edit.",
+            "Then I said blitz edit.",
+            "Hey blitz, edit the file",
+        ] {
+            assert_eq!(fix_instruction(t, edit), None, "{t}");
         }
     }
 
