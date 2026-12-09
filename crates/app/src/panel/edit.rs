@@ -32,6 +32,7 @@ impl Panel {
                 self.sent_out();
                 false
             }
+            Order::Submit => self.submit_said(),
             // "blitz close": the panel and any box away; the app keeps listening
             Order::Close => {
                 self.close_note();
@@ -73,6 +74,27 @@ impl Panel {
         thread::sleep(SELECT_SETTLE);
         self.open_now(Mode::Rewrite, None); // copies the selection, as the hotkey does
         self.wait_front()
+    }
+
+    /// The send phrase with the panel up in front ("blitz edit" opened its
+    /// rewrite and dictated the instruction, or the agent's chat): what
+    /// Return in its composer does, run here. A Return posted to our own
+    /// window did not reach the composer: "blitz send" showed "Sent" and
+    /// left the rewrite unrun. False: another app has the keys (macOS names
+    /// it; elsewhere only the window's focus tells), or a job runs.
+    fn submit_said(self: &Arc<Self>) -> bool {
+        let (shown, busy) = {
+            let v = lock(&self.view);
+            (v.ui.shown, v.job.busy())
+        };
+        let ours = self.window_focused()
+            || cfg!(target_os = "macos") && self.platform.focused_app().0.is_none();
+        if !shown || busy || !ours {
+            return false;
+        }
+        log::info!("panel: the send phrase runs the composer's Return");
+        self.submit();
+        true
     }
 
     /// Ours in front within [`FRONT_WAIT`] (Wayland says nothing of focus:

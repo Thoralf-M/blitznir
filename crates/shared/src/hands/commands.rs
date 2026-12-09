@@ -25,6 +25,9 @@ pub enum Order {
     /// The send phrase pressed Return: the dictation went out, its rewrite
     /// box has nothing left to offer.
     Sent,
+    /// The send phrase with our own window in front: the panel's Return in
+    /// its composer runs (whether it did; false: Return is pressed as ever).
+    Submit,
     /// The close phrase: Blitznir's panel and boxes hide.
     Close,
     /// `[wake] goto`: the place these words name comes to the front.
@@ -332,6 +335,12 @@ impl Driver {
         // before them sent the uncut text and left the cut one behind
         if to.0.is_none() {
             let _ = self.settled_field(&to, true);
+            // our panel in front: its Return runs there, no key posted
+            if (self.order)(Order::Submit) {
+                log::info!("wake: sent in our panel");
+                (self.order)(Order::Sent);
+                return (self.flash)("Sent");
+            }
         }
         match self.platform.send(&to) {
             Ok(true) => {

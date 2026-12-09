@@ -96,3 +96,35 @@ pub fn a_changed_nothing_box_says_it_still_listens(proxy: &LaunchProxy) {
     );
     assert!(label_at(&t, "Retry").is_some(), "Retry stays");
 }
+
+/// "blitz edit" on a field that hides its text opened the rewrite on all
+/// of it and dictated "Delete everything" into the composer: the send
+/// phrase then runs the rewrite with it, as Return there would. The owner's
+/// "blitz send" only showed "Sent": the Return posted to our own window
+/// never reached the composer. Another app in front: no rewrite, its
+/// Return goes out as ever.
+pub fn the_send_phrase_runs_the_panels_rewrite(proxy: &LaunchProxy) {
+    use blitznir::hands::Order;
+    use blitznir_app::panel::{Mode, view::Busy};
+    use std::sync::atomic::Ordering;
+    let platform = Arc::new(FakePlatform::new());
+    let cfg = local_config(&silent_endpoint());
+    let panel = panel_over(proxy, "send-rewrite", &[], platform.clone(), cfg);
+    panel.open(Mode::Rewrite, Some(TYPED.into()));
+    wait_for("the selection", || panel.ui().selection.is_some());
+    wait_for("the panel", || panel.ui().shown);
+    panel.set_composer("Delete everything".into());
+    assert!(!panel.order(Order::Submit), "another app in front");
+    assert!(panel.ui().busy.is_none());
+    if !cfg!(target_os = "macos") {
+        return; // only the window's focus tells there, and no window is made here
+    }
+    platform.ours_in_front.store(true, Ordering::SeqCst);
+    assert!(
+        panel.order(Order::Submit),
+        "ours in front: the panel's Return"
+    );
+    wait_for("the rewrite", || panel.ui().busy == Some(Busy::Rewrite));
+    assert!(!panel.order(Order::Submit), "busy: no second job");
+    panel.escape();
+}
