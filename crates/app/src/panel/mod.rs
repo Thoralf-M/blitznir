@@ -130,6 +130,19 @@ fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> std::result::Result<(
 /// What Return, a button, an open says above the composer when it fails.
 type Said = std::result::Result<(), String>;
 
+/// A failed rewrite or translation in the menu bar: the reason, not "see
+/// the log" ("cannot reach Splash" read as a broken Translate). Cut so the
+/// item keeps its place in the bar; its tooltip shows the whole line.
+fn tray_failure(translate: bool, why: &str) -> String {
+    const MAX: usize = 60;
+    let what = if translate { "Translation" } else { "Rewrite" };
+    let line = format!("{what} failed: {why}");
+    match line.char_indices().nth(MAX) {
+        Some((at, _)) => format!("{}…", line[..at].trim_end()),
+        None => line,
+    }
+}
+
 pub struct Parts {
     pub platform: Arc<dyn Platform>,
     pub store: Arc<Store>,
@@ -311,4 +324,21 @@ impl Panel {
             self.close();
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_failure_in_the_bar_names_the_reason() {
+    assert_eq!(
+        tray_failure(true, "cancelled"),
+        "Translation failed: cancelled"
+    );
+    let long = tray_failure(
+        true,
+        "cannot reach Splash at http://127.0.0.1:8000/v1 — is the server running?",
+    );
+    assert_eq!(
+        long,
+        "Translation failed: cannot reach Splash at http://127.0.0.1:…"
+    );
 }

@@ -234,10 +234,10 @@ impl Panel {
         log::warn!("{title} failed: {e}");
         let mut v = lock(&self.view);
         if v.quick {
-            self.tray.flash(match busy {
-                Busy::Translate => "Translation failed: see blitznir.log",
-                _ => "Rewrite failed: see blitznir.log",
-            });
+            self.tray.flash(&super::tray_failure(
+                busy == Busy::Translate,
+                &e.to_string(),
+            ));
         }
         let msg = e.detailed();
         if v.ui.settings {

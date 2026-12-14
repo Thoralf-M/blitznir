@@ -91,10 +91,8 @@ impl Panel {
         );
         if let Err(e) = self.try_run(kind, button) {
             log::warn!("quick action: {e}");
-            self.tray.flash(match kind {
-                Kind::Translate => "Translation failed: see blitznir.log",
-                _ => "Rewrite failed: see blitznir.log",
-            });
+            self.tray
+                .flash(&super::tray_failure(kind == Kind::Translate, &e));
         }
     }
 
