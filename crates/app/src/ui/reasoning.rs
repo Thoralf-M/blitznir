@@ -9,15 +9,20 @@ use super::{
     follow::{Follow, use_follow},
     icons::{self, icon},
     marks::Marks,
+    section::choice,
     select::Selectable,
     style::{Look, Palette, button, card, font, head, pressable, use_palette},
 };
-use crate::panel::view::{Msg, Ui};
+use crate::panel::{
+    Panel,
+    view::{Msg, Ui},
+};
 use blitznir_core::store::Unthought;
 use freya::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
@@ -32,6 +37,8 @@ pub struct Reasoning {
     /// steps through its matches there (find_traces.rs).
     pub index: usize,
     pub base: usize,
+    /// It is still thinking: its row offers to stop that.
+    pub stop: bool,
 }
 
 impl Reasoning {
@@ -44,6 +51,7 @@ impl Reasoning {
             fold,
             index,
             base,
+            stop: false,
         }
     }
 }
@@ -109,6 +117,7 @@ impl Component for Reasoning {
             Unthought::No => "Thinking",
             Unthought::RanOut => "Thinking (ran out, answered without it)",
             Unthought::Looped => "Thinking (looped, answered without it)",
+            Unthought::Stopped => "Thinking (stopped, answered from it)",
         };
         let (hot_top, mut hot_end) = (use_state(|| false), use_state(|| false));
         let flip = move |_| {
@@ -117,7 +126,9 @@ impl Component for Reasoning {
             hot_end.set_if_modified(false); // the Fold goes with no pointer leaving it
         };
         let chevron = if shown { icons::OPEN } else { icons::SHUT };
+        let panel = use_consume::<Arc<Panel>>();
         let top = toggle(&p, (chevron, title), hot_top, flip.clone());
+        let top = row(&p, top, self.stop.then_some(panel));
         let follows = self.fold.is_some().then_some("live");
         // a trace taller than a glance gets a Fold at its end too: no
         // scrolling back up to its row to put it away
@@ -158,6 +169,23 @@ impl Component for Reasoning {
             .child(top)
             .maybe_child(body)
     }
+}
+
+/// The toggle, and Stop thinking at its end while `stop` holds the panel:
+/// the model answers from what it has thought so far.
+fn row(p: &Palette, top: Rect, stop: Option<Arc<Panel>>) -> Rect {
+    let stop = stop.map(|panel| {
+        choice(p, Look::Tool, "Stop thinking", move |_| {
+            panel.stop_thinking()
+        })
+    });
+    rect()
+        .width(Size::fill())
+        .horizontal()
+        .content(Content::flex())
+        .cross_align(Alignment::Center)
+        .child(rect().width(Size::flex(1.0)).child(top))
+        .maybe_child(stop)
 }
 
 /// The line `share` of the way down a trace's text (laid out at `laid`, in

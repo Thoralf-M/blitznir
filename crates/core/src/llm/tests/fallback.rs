@@ -221,3 +221,41 @@ fn the_pick_follows_a_server_switched_to_another_model() {
     let down = [listing("splash", Err(Error::Llm("down".into())))];
     assert_eq!(super::served_instead(&down, &state), None);
 }
+
+#[tokio::test]
+async fn a_stopped_thought_is_answered_from_its_trace() {
+    let thinks = Reply::Sse(vec![
+        thinking("reasoning", "The sky scatters blue."),
+        thinking("reasoning", " More…"),
+        finish("length"),
+        done(),
+    ]);
+    let m = mock(vec![thinks, Reply::Sse(vec![content("ok"), done()])], "");
+    let mut b = body(4096);
+    b["chat_template_kwargs"]["enable_thinking"] = true.into();
+    b["messages"] = json!([{"role": "system", "content": "Be brief."}]);
+    let cancel = CancellationToken::default();
+    let stop = cancel.clone();
+    let a = Client::new()
+        .unwrap()
+        .chat(
+            &m.ep,
+            b,
+            &mut |_| {},
+            &mut |_| stop.stop_thinking(),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    m.server.join().unwrap();
+    let want = ("ok", "The sky scatters blue.", Unthought::Stopped);
+    assert_eq!((a.text.as_str(), a.thinking.as_str(), a.unthought), want);
+    let sent = m.requests.lock().unwrap();
+    let retry = &sent[1].1;
+    assert_eq!(
+        retry["chat_template_kwargs"]["enable_thinking"],
+        json!(false)
+    );
+    let system = retry["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("The sky scatters blue."), "{system}");
+}

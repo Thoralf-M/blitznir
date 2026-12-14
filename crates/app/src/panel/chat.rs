@@ -350,9 +350,13 @@ impl Panel {
         let kept = match why {
             None => self.store.unask(&mut chat),
             Some(why) => {
+                // the reasoning streamed so far stays, shown under the turn
+                let trace = std::mem::take(&mut v.ui.trace);
                 let last = chat.messages.last_mut().filter(|m| m.role == "user");
-                last.into_iter()
-                    .for_each(|m| m.unanswered = Some(why.clone()));
+                last.into_iter().for_each(|m| {
+                    m.unanswered = Some(why.clone());
+                    m.thinking = trace.clone();
+                });
                 self.store.save_chat(&mut chat)
             }
         };

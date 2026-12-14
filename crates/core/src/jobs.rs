@@ -71,6 +71,11 @@ impl Slot {
         token.cancel();
         Some(kept)
     }
+
+    /// The running job's thinking stopped: it answers from its trace.
+    pub fn stop_thinking(&self) {
+        self.running.iter().for_each(|(_, t, _)| t.stop_thinking());
+    }
 }
 
 /// Where a finished rewrite, translation or write-out goes. Decided when the

@@ -365,7 +365,7 @@ pub fn app(panel: Arc<Panel>) -> impl IntoElement {
     let body = (body(nav.scroll, form_open))
         .child(glow::glow(&p, left))
         .children(sides)
-        .child(content);
+        .child(content.key("content"));
     rect()
         .expanded()
         .background(p.bg)

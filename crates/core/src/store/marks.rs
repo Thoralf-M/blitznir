@@ -12,6 +12,8 @@ pub enum Unthought {
     No,
     RanOut,
     Looped,
+    /// The user stopped it.
+    Stopped,
 }
 
 impl Unthought {

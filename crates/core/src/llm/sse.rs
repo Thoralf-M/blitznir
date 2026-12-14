@@ -98,6 +98,8 @@ pub(super) enum Ended {
     Broken(String),
     /// Its reasoning repeated itself ([`super::looping::Watch`]): dropped.
     Looped,
+    /// The user stopped its thinking: dropped, to answer from the trace.
+    Stopped,
 }
 
 /// The stream's last finish_reason, and whether [DONE] came.
@@ -115,7 +117,7 @@ pub(super) fn ended(finish: Option<&str>, done: bool) -> Ended {
 /// false when none is left: first `ceiling` as budget, then — if it was
 /// asked to think — the same without thinking, `reasoning` (the starved
 /// try's) in its system message as notes ([`tasks::add_notes`]). A trace
-/// that `looped` skips the budget: more of it cannot end a loop.
+/// that `looped` (or was stopped) skips the budget: more of it cannot end a loop.
 /// Qwen-style reasoners loop ("Wait, I'll check…") past any budget:
 /// Sage-A1.5 on one chat question filled 8192 tokens in 7 of 8 runs at
 /// every reasoning_effort, its last 4000 chars repeating earlier text.
@@ -155,7 +157,7 @@ impl Attempt {
     /// Out of tokens: cut off, reasoned without answering, or looped. Worth
     /// a retry ([`escalate`]).
     pub fn starved(&self) -> bool {
-        matches!(self.ended, Ended::Budget | Ended::Looped)
+        matches!(self.ended, Ended::Budget | Ended::Looped | Ended::Stopped)
             || (self.ended == Ended::Whole && self.content.is_empty() && !self.reasoning.is_empty())
     }
 
@@ -172,6 +174,9 @@ impl Attempt {
         };
         match self.ended {
             Ended::Broken(why) => Err(Error::Llm(why)),
+            Ended::Stopped => Err(Error::Llm(format!(
+                "the thinking was stopped ({n} chars) and the model gave no answer"
+            ))),
             Ended::Looped => Err(Error::Llm(format!(
                 "the reasoning went round in circles ({n} chars) and was stopped; {fix}"
             ))),

@@ -4,7 +4,7 @@
 use super::kit::*;
 use blitznir_app::{panel::Mode, ui};
 use blitznir_core::store::{Chat, Unthought};
-use freya::prelude::{LaunchProxy, Size2D};
+use freya::prelude::{LaunchProxy, Platform, Size2D};
 use freya_testing::prelude::*;
 use std::time::Duration;
 
@@ -258,5 +258,63 @@ pub fn an_open_trace_stays_with_its_chat(proxy: &LaunchProxy) {
     assert!(
         paragraph_with(&t, SECOND).is_none(),
         "the second chat's trace folded"
+    );
+}
+
+/// An open trace stays open while the window narrows past the sidebar's
+/// fold and widens back.
+pub fn an_open_trace_survives_the_sidebar_folding(proxy: &LaunchProxy) {
+    const TRACE: &str = "Wait, I'll check the sky first.";
+    let mut chat = named("Why blue?");
+    chat.messages[1].thinking = TRACE.into();
+    let panel = panel(proxy, "thinking-narrow", std::slice::from_ref(&chat));
+    panel.open_chat(&chat.id);
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    settle(&mut t);
+    press_label(&mut t, "Thinking");
+    assert!(paragraph_with(&t, TRACE).is_some(), "opened");
+    for (w, said) in [(ui::NARROW - 60.0, "narrowed"), (WINDOW.0, "widened")] {
+        t.run_in(|| {
+            let mut size = Platform::get().current_window().root_size;
+            size.set(Size2D::new(w, WINDOW.1));
+        });
+        settle(&mut t);
+        assert!(paragraph_with(&t, TRACE).is_some(), "still open, {said}");
+    }
+}
+
+/// While it thinks, its row offers Stop thinking; a cancel keeps the trace
+/// so far, under the turn marked cancelled.
+pub fn a_cancel_keeps_the_trace(proxy: &LaunchProxy) {
+    let words: Vec<String> = (1..=40).map(|i| format!("w{i:02}\\n")).collect();
+    let trace: &'static str = Box::leak(words.join(" ").into_boxed_str());
+    let url = thinking_endpoint(trace, "Blue.", Duration::from_millis(80));
+    let panel = panel_over(proxy, "thinking-cancel", &[], fake(), local_config(&url));
+    let p = panel.clone();
+    let app = move || ui::app(p.clone());
+    let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
+    panel.open(Mode::Chat, Some(String::new()));
+    wait_for("the open", || panel.ui().chatting);
+    panel.set_composer("Why is the sky blue?".into());
+    panel.send();
+    for _ in 0..300 {
+        settle(&mut t);
+        if label_at(&t, "Stop thinking").is_some() && panel.ui().trace.contains("w03") {
+            break;
+        }
+    }
+    let stop = label_at(&t, "Stop thinking").expect("offered while it thinks");
+    // one line beside the title, not squeezed into a letter-wide column
+    assert!(stop.width() > 3.0 * stop.height(), "one line: {stop:?}");
+    panel.cancel();
+    settle(&mut t);
+    assert!(label_at(&t, "Stop thinking").is_none(), "gone with the job");
+    press_label(&mut t, "Thinking");
+    shot(&mut t, "thinking-cancelled");
+    assert!(
+        text_from(&t, "w01").is_some_and(|s| s.contains("w03")),
+        "kept"
     );
 }

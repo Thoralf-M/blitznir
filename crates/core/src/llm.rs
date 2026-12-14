@@ -39,13 +39,15 @@ pub type OnDelta<'a> = dyn FnMut(&str) + Send + 'a;
 /// text to paste, nothing for a chat's markdown.
 type Unwrap = fn(&str) -> String;
 
-/// Cancels a running request; clones share the state.
+/// Cancels a running request, or only its thinking (the model answers from
+/// the trace so far); clones share the state.
 #[derive(Clone)]
-pub struct CancellationToken(Arc<watch::Sender<bool>>);
+pub struct CancellationToken(Arc<watch::Sender<bool>>, Arc<watch::Sender<bool>>);
 
 impl Default for CancellationToken {
     fn default() -> Self {
-        CancellationToken(Arc::new(watch::channel(false).0))
+        let flag = || Arc::new(watch::channel(false).0);
+        CancellationToken(flag(), flag())
     }
 }
 
@@ -60,6 +62,14 @@ impl CancellationToken {
 
     pub async fn cancelled(&self) {
         let _ = self.0.subscribe().wait_for(|c| *c).await;
+    }
+
+    pub fn stop_thinking(&self) {
+        self.1.send_replace(true);
+    }
+
+    pub fn thinking_stopped(&self) -> bool {
+        *self.1.borrow()
     }
 }
 

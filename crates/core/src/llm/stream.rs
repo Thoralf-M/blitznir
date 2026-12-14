@@ -47,14 +47,17 @@ impl Client {
             .attempt(ep, &body, (on_delta, on_think, unwrap), cancel)
             .await?;
         let mut thinking = a.reasoning.clone();
-        let mut looped = a.ended == Ended::Looped;
-        while a.starved()
-            && sse::escalate(&mut body, &a.reasoning, a.ended == Ended::Looped, ceiling)
-        {
+        let (mut looped, mut stopped) = (false, false);
+        loop {
+            looped |= a.ended == Ended::Looped;
+            stopped |= a.ended == Ended::Stopped;
+            let cut = matches!(a.ended, Ended::Looped | Ended::Stopped);
+            if !a.starved() || !sse::escalate(&mut body, &a.reasoning, cut, ceiling) {
+                break;
+            }
             a = self
                 .attempt(ep, &body, (on_delta, on_think, unwrap), cancel)
                 .await?;
-            looped |= a.ended == Ended::Looped;
             if !a.reasoning.is_empty() {
                 thinking.clone_from(&a.reasoning);
             }
@@ -63,6 +66,7 @@ impl Client {
         // a model that thinks anyway, asked not to, answered with its own trace
         let unthought = match asked && !thinks(&body) && a.reasoning.is_empty() {
             false => Unthought::No,
+            true if stopped => Unthought::Stopped,
             true if looped => Unthought::Looped,
             true => Unthought::RanOut,
         };
@@ -93,6 +97,8 @@ impl Client {
         let (mut buf, mut content, mut reasoning) = (Vec::new(), String::new(), String::new());
         let mut finish: Option<String> = None;
         let mut watch = Watch::default();
+        // a stop of the thinking counts only while it thinks
+        let thinks = body["chat_template_kwargs"]["enable_thinking"] == true;
         let ended = 'read: loop {
             let chunk = tokio::select! {
                 () = cancel.cancelled() => return Err(Error::Cancelled), // drops the connection
@@ -121,6 +127,11 @@ impl Client {
                         }
                         if !r.is_empty() {
                             on_think(&reasoning);
+                            if thinks && content.is_empty() && cancel.thinking_stopped() {
+                                let n = reasoning.chars().count();
+                                log::info!("thinking stopped at {n} chars — answering from it");
+                                break 'read Ended::Stopped; // the connection goes with it
+                            }
                             if watch.looped(&reasoning, &r) {
                                 let n = watch.chars();
                                 log::warn!(

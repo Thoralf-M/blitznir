@@ -87,7 +87,13 @@ impl Component for MessageCard {
             muted: false,
         };
         let at = (self.index, self.base);
-        let thinking = (!user && !m.thinking.is_empty()).then(|| Reasoning::of(m, at, self.fold));
+        // a user's turn has one only when cancelled mid-thought: under it
+        let thinking = (!m.thinking.is_empty()).then(|| Reasoning::of(m, at, self.fold));
+        let (above, under) = if user {
+            (None, thinking)
+        } else {
+            (thinking, None)
+        };
         let again = self.index;
         let unanswered = m.unanswered.as_ref().map(|why| {
             let (resend, says) = (again_panel.clone(), why.says());
@@ -107,9 +113,10 @@ impl Component for MessageCard {
             .width(Size::fill())
             .spacing(4.0)
             .child(meta)
-            .maybe_child(thinking)
+            .maybe_child(above)
             .maybe_child(thumbs(&p, &m.images, (&again_panel, false), shown))
             .child(body)
+            .maybe_child(under)
             .maybe_child(long.then(|| {
                 icon_button(&p, icons::COPY, "Copy", true, move |_| {
                     end.copy(all.clone(), "Copied".into());
@@ -258,6 +265,7 @@ fn chat(
             // not a message yet: Find leaves it out (find_traces.rs)
             index: n,
             base: pieces.len(),
+            stop: text.is_empty(),
         });
         out.push(streaming(p, (text, trace), wave, &mut pieces));
     }

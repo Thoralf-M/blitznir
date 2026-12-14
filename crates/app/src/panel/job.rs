@@ -311,6 +311,11 @@ impl Panel {
         self.notify();
     }
 
+    /// The streaming chat answer stops thinking and answers from its trace.
+    pub fn stop_thinking(&self) {
+        lock(&self.view).job.stop_thinking();
+    }
+
     pub fn cancel(&self) {
         let (cancelled, chat) = {
             let mut v = lock(&self.view);
