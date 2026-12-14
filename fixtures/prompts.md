@@ -49,14 +49,15 @@ The attached image(s) are context: use what they show where it helps with the ta
 
 ## Translate
 
-The instruction, then rendered with home German and other English.
+The instruction once lingua found the direction, then the one where the
+model decides (a `[translate]` pair lingua is not built with).
 
 ```text
-First decide silently whether the text is {home}. If it is {home}, translate it into {other}. If it is in any other language, translate it into {home}. Never output the text in its original language. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
+Translate the text into {target}. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
 ```
 
 ```text
-First decide silently whether the text is German. If it is German, translate it into English. If it is in any other language, translate it into German. Never output the text in its original language. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
+First decide silently whether the text is {home}. If it is {home}, translate it into {other}. If it is in any other language, translate it into {home}. Never output the text in its original language. Preserve the meaning, tone, formatting and level of formality. Output only the translation, nothing else.
 ```
 
 ## Model filter

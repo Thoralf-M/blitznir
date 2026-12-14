@@ -135,14 +135,17 @@ impl Panel {
             }
             let mut on = me.deltas(cancel);
             let c = &me.client;
-            let (own, i) = if translate {
-                let i = tasks::translate_instruction(&cfg.translate);
+            let body = if translate {
+                let i = tasks::translate_instruction(&cfg.translate, &text);
                 lock(&kept).prompt = Some(i.clone());
-                (String::new(), i)
+                match images.is_empty() {
+                    true => tasks::translate_body(&cfg, &model, &text),
+                    // the picture's text is read first: the Rewrite frame does that
+                    false => tasks::rewrite_body(&cfg, &model, &text, "", Some(&i), &images),
+                }
             } else {
-                (own, instruction)
+                tasks::rewrite_body(&cfg, &model, &text, &own, Some(&instruction), &images)
             };
-            let body = tasks::rewrite_body(&cfg, &model, &text, &own, Some(&i), &images);
             me.block_on(c.stream(&ep, body, &mut on, cancel))
         };
         self.job(doing, work, move |me, out| {

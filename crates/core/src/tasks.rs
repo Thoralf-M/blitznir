@@ -2,7 +2,7 @@
 //! `fixtures/prompts.md`), the picker's filter.
 
 use crate::{
-    config::{Config, DEFAULT_TOML, Translate},
+    config::{Config, DEFAULT_TOML},
     llm::MAX_TOKENS_CEILING,
 };
 use regex::{Regex, RegexBuilder};
@@ -12,6 +12,7 @@ mod flow;
 mod goto;
 mod tidy;
 mod title;
+mod translate;
 pub use fix::{FIX_PROMPT, fix_body, fix_result};
 pub use flow::{
     IMAGE_QUESTION, Kind, STILL_COPYING, cannot_run, retryable, translate_pastes, translates_typed,
@@ -20,6 +21,7 @@ pub use flow::{
 pub use goto::{GOTO_PROMPT, goto_body, goto_pick};
 pub use tidy::{TIDY_PROMPT, TIDY_WORDS, tidy_body, tidy_cut};
 pub use title::{TITLE_MAX, TITLE_PROMPT, clean_title, title_body};
+pub use translate::{TRANSLATE_INTO, TRANSLATE_PROMPT, translate_body, translate_instruction};
 
 /// Room reserved for a reasoning preamble, on top of what the answer needs.
 /// Many models reason before answering and cannot be talked out of it — LM
@@ -103,15 +105,6 @@ const IMAGE_TASK_INSTRUCTION: &str = "Then follow this instruction on it: \"{ins
 const IMAGE_TASK_TRANSCRIBE: &str = "Transcribe it faithfully, silently fixing dictation/OCR artifacts, punctuation and obvious typos, and do not describe the image. If the image(s) hold no readable text, describe what they show instead.";
 /// Before a rewrite of a selected text with image(s): context, not input.
 const IMAGE_CONTEXT: &str = "The attached image(s) are context: use what they show where it helps with the task below. Do not transcribe or describe them.";
-
-/// One request decides the direction and translates: told to decide silently
-/// and never answer in the text's own language, Qwen4 translated 36 of 36
-/// (German, English, French, mixed, "Ja."); "if German …, otherwise …" alone
-/// left "Ja." German 3 of 3 and sent French into English 2 of 3.
-pub const TRANSLATE_PROMPT: &str = "First decide silently whether the text is {home}. If it is {home}, \
-translate it into {other}. If it is in any other language, translate it into {home}. Never output \
-the text in its original language. Preserve the meaning, tone, formatting and level of formality. \
-Output only the translation, nothing else.";
 
 /// The Settings editor's instruction. The user message holds the default
 /// file (every key, documented), the current file and the instruction.
@@ -342,11 +335,6 @@ pub fn add_notes(body: &mut Value, notes: &str) {
         }
         _ => messages.insert(0, json!({"role": "system", "content": note})),
     }
-}
-
-/// Translate's instruction: home → other, anything else → home.
-pub fn translate_instruction(t: &Translate) -> String {
-    fill(TRANSLATE_PROMPT, &[("home", &t.home), ("other", &t.other)])
 }
 
 /// `[llm] hide_models`, case-insensitive.

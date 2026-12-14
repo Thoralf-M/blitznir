@@ -43,7 +43,7 @@ fn prompts_are_verbatim() {
         ("## Chat with a selection", CHAT_SYSTEM_PROMPT),
         ("## Chat without a selection", CHAT_PLAIN_SYSTEM),
         ("## Image rewrite", REWRITE_IMAGE_PROMPT),
-        ("## Translate", TRANSLATE_PROMPT),
+        ("## Translate", TRANSLATE_INTO),
     ] {
         assert_eq!(value, block(&md, heading, "```text", 0), "{heading}");
     }
@@ -77,12 +77,9 @@ fn fill_replaces_plainly_and_appends_a_lost_text() {
 }
 
 #[test]
-fn translate_direction() {
+fn translate_fallback_is_verbatim() {
     let md = prompts_md();
-    assert_eq!(
-        translate_instruction(&Translate::default()),
-        block(&md, "## Translate", "```text", 1)
-    );
+    assert_eq!(TRANSLATE_PROMPT, block(&md, "## Translate", "```text", 1));
 }
 
 #[test]

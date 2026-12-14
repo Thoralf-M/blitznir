@@ -34,8 +34,7 @@ impl Panel {
         log::info!("translate: {} typed chars, as a chat", text.chars().count());
         let work = move |me: &Panel, cancel: &CancellationToken| {
             let c = &me.client;
-            let i = tasks::translate_instruction(&cfg.translate);
-            let body = tasks::rewrite_body(&cfg, &model, &text, "", Some(&i), &[]);
+            let body = tasks::translate_body(&cfg, &model, &text);
             me.block_on(c.stream(&ep, body, &mut me.deltas(cancel), cancel))
         };
         // streamed as a chat answer is (Busy::Chat): the thinking wave, the text

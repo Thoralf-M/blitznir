@@ -12,6 +12,10 @@ publish.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Translate's direction: the model left lone German words German (15 of 15);
+# lingua is built for short text. Each language adds ~2.6 MB of models, so
+# only these two; other [translate] pairs keep the model deciding.
+lingua = { version = "1.8", default-features = false, features = ["english", "german"] }
 log.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
