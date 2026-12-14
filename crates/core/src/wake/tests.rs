@@ -262,3 +262,30 @@ fn the_default_send_takes_blitz_end_too() {
     assert!(!is_command("Blitz stop.", &send));
     assert!(!is_command("The blitz will end soon.", &send));
 }
+
+/// The spotter's clip ends where it fired, before a long command's last
+/// word: its start is no wake phrase (the owner's "Ein Blitzcomputer.").
+#[test]
+fn a_cut_off_command_start_is_no_wake_phrase() {
+    let opens = ["blitz computer use", "blitz edit"];
+    for clip in [
+        "Ein Blitzcomputer.",
+        "Blitz computer",
+        "And blitz computer.",
+    ] {
+        assert!(command_start(clip, &opens), "{clip}");
+    }
+    for clip in [
+        "Hey Blitz!",
+        "Hey blitz, computer",
+        "Blitz",
+        "Ein Blitz.",
+        "Blitz edit.",
+    ] {
+        assert!(!command_start(clip, &opens), "{clip}");
+    }
+    // its whole utterance, which takes it then
+    for said in ["Ein Blitzcomputer use.", "Ein Blitz Computer Use."] {
+        assert!(is_command(said, opens[0]), "{said}");
+    }
+}

@@ -13,22 +13,42 @@ use crate::wake::{
 /// pauses, and every search for one ("scratch pad", "Blitz sent") cut text.
 pub fn is_command(utterance: &str, setting: &str) -> bool {
     let words = words(utterance);
-    // a short word before it the model wrote for a breath ("Und blitzt
-    // delete." went to go-to "delete"), never the wake phrase's "hey" nor
-    // a sentence of its own ("Ja. Blitz send.")
-    let breath = (words.len() > 1
+    let breath = breath(utterance, &words);
+    alternatives(setting).any(|p| said_as(&words, breath, p))
+}
+
+/// Whether `clip`, an utterance cut off mid-way, is the start of a command
+/// of `settings` three words or longer: its first two words or more, not
+/// all ("Ein Blitzcomputer." of "blitz computer use"). The spotter's clip
+/// ends where it fired, before the command's last word.
+pub fn command_start(clip: &str, settings: &[&str]) -> bool {
+    let words = words(clip);
+    let breath = breath(clip, &words);
+    settings.iter().flat_map(|s| alternatives(s)).any(|p| {
+        let all: Vec<&str> = p.split_whitespace().collect();
+        (2..all.len()).any(|n| said_as(&words, breath, &all[..n].join(" ")))
+    })
+}
+
+/// A short word before it the model wrote for a breath ("Und blitzt
+/// delete." went to go-to "delete"), never the wake phrase's "hey" nor a
+/// sentence of its own ("Ja. Blitz send."): the words after it.
+fn breath<'w, 'a>(utterance: &str, words: &'w [&'a str]) -> Option<&'w [&'a str]> {
+    (words.len() > 1
         && letters(words[0]).chars().count() <= 4
         && !words[0].ends_with(['.', '!', '?'])
         && !super::hey_first(utterance))
-    .then(|| &words[1..]);
-    // not before a short command word: "Der Blitz end." is talk, not "blitz end"
-    let long = |p: &str| {
-        p.split_whitespace()
-            .nth(1)
-            .is_some_and(|w| w.chars().count() > 3)
-    };
-    alternatives(setting)
-        .any(|p| command(&words, p) || (long(p) && breath.is_some_and(|w| command(w, p))))
+    .then(|| &words[1..])
+}
+
+/// `words` are phrase `p`, or are after a breath's word, when `p`'s second
+/// word is long: "Der Blitz end." is talk, not "blitz end".
+fn said_as(words: &[&str], breath: Option<&[&str]>, p: &str) -> bool {
+    let long = p
+        .split_whitespace()
+        .nth(1)
+        .is_some_and(|w| w.chars().count() > 3);
+    command(words, p) || (long && breath.is_some_and(|w| command(w, p)))
 }
 
 /// Whether an utterance said on its own has a command of `settings`'s shape:

@@ -116,12 +116,15 @@ impl Driver {
         if blitznir_core::wake::fix_instruction(&text, &w.fix_in_dictation()).is_some() {
             return false; // the fix phrase's utterance does it (fix.rs)
         }
-        use blitznir_core::wake::{command_like, is_command, said, said_accented};
+        use blitznir_core::wake::{command_like, command_start, is_command, said, said_accented};
         // the spotter took "Blitz delete" in a fan's noise for "hey blitz": a
         // command is no wake phrase (its utterance does it, wake.rs)
         let cmds = [w.scratch.as_str(), w.send.as_str()];
-        let opens = [&w.agent.as_str(), &w.edit.as_str()];
-        let said_one = cmds.iter().chain(opens).any(|c| is_command(&text, c));
+        let opens = [w.agent.as_str(), w.edit.as_str()];
+        // the clip ends where the spotter fired: "Ein Blitzcomputer." of
+        // "blitz computer use" (its utterance does it)
+        let said_one =
+            cmds.iter().chain(&opens).any(|c| is_command(&text, c)) || command_start(&text, &opens);
         let command = (said_one || command_like(&text, &cmds)) && !command_like(&text, &[&w.wake]);
         // the spotter took "Blitz, stopp." for the wake phrase; mid-dictation
         // it ends the dictation, never an agent (or its stop command)
