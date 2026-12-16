@@ -64,6 +64,12 @@ fn a_stop_phrase_at_the_end_is_taken_off_the_text() {
     );
     assert_eq!(strip_tail("Hello", stop), "Hello");
     assert_eq!(strip_tail("All done", stop), "");
+    // joined, as Parakeet wrote the owner's "Blitz stopp"
+    assert_eq!(
+        strip_tail("with QN4. Blitzstopp.", "blitz stop"),
+        "with QN4."
+    );
+    assert_eq!(strip_tail("Ein Blitzstart", "blitz stop"), "Ein Blitzstart");
     assert_eq!(
         strip_tail("Fertig, done", "fertig, done"),
         "Fertig",
@@ -236,6 +242,16 @@ fn the_live_text_ends_with_the_stop_phrase_all_but_exactly() {
     );
     assert!(!said_last("All done with the slides.", stop), "not last");
     assert!(!said_last("done", stop));
+    // its words joined, as Parakeet heard the owner's "Blitz stopp"
+    assert!(said_last(
+        "…my local agent with QN4. Bits blitzstopp.",
+        "blitz stop"
+    ));
+    assert!(said_last("Alldone.", stop));
+    assert!(
+        !said_last("Er war ein Blitzstopper.", "blitz stop"),
+        "two letters off"
+    );
 }
 
 #[test]

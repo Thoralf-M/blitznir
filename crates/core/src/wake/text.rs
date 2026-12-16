@@ -16,7 +16,8 @@ mod command;
 
 /// `text` without a stop phrase it ends with (said to end the dictation,
 /// and typed with it), nor the commas or spaces before it. Close enough
-/// counts: the dictation's model may spell it a little differently.
+/// counts: the dictation's model may spell it a little differently, or
+/// join its words ("Blitzstopp."), then within a letter.
 pub fn strip_tail(text: &str, stop: &str) -> String {
     let letters = |s: &str| -> String {
         s.chars()
@@ -30,17 +31,21 @@ pub fn strip_tail(text: &str, stop: &str) -> String {
         .collect();
     for phrase in alternatives(stop) {
         let n = phrase.split_whitespace().count();
-        if n == 0 || spans.len() < n {
-            continue;
-        }
-        let tail = &spans[spans.len() - n..];
-        let said: String = tail.iter().map(|(_, w)| letters(w)).collect();
         let want = letters(phrase);
-        if distance(&said, &want) <= (want.chars().count() / 3).max(1) {
-            let cut = &text[..tail[0].0];
-            return cut
-                .trim_end_matches(|c: char| c.is_whitespace() || ",;:-–".contains(c))
-                .to_string();
+        for k in (1..=n.min(spans.len())).rev() {
+            let tail = &spans[spans.len() - k..];
+            let said: String = tail.iter().map(|(_, w)| letters(w)).collect();
+            let near = if k == n {
+                (want.chars().count() / 3).max(1)
+            } else {
+                1
+            };
+            if distance(&said, &want) <= near {
+                let cut = &text[..tail[0].0];
+                return cut
+                    .trim_end_matches(|c: char| c.is_whitespace() || ",;:-–".contains(c))
+                    .to_string();
+            }
         }
     }
     text.to_string()
@@ -308,7 +313,8 @@ pub fn hey_first(text: &str) -> bool {
 /// Whether `text`, a dictation's live transcript, ends with one of
 /// `setting`'s phrases all but exactly (one letter off at most): said to
 /// end it. The spotter missed a speaker's "all done" the transcript had
-/// right; strict, so "well done" is not it.
+/// right; strict, so "well done" is not it. Its words may come joined:
+/// Parakeet wrote "Blitz stopp" as "Blitzstopp." and the dictation ran on.
 pub fn said_last(text: &str, setting: &str) -> bool {
     let letters = |s: &str| -> String {
         s.chars()
@@ -318,12 +324,13 @@ pub fn said_last(text: &str, setting: &str) -> bool {
     };
     let words: Vec<&str> = text.split_whitespace().collect();
     alternatives(setting).any(|phrase| {
-        let n = phrase.split_whitespace().count();
-        words.len() >= n
-            && distance(
-                &letters(&words[words.len() - n..].concat()),
+        let n = phrase.split_whitespace().count().min(words.len());
+        (1..=n).any(|k| {
+            distance(
+                &letters(&words[words.len() - k..].concat()),
                 &letters(phrase),
             ) <= 1
+        })
     })
 }
 
