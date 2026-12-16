@@ -164,10 +164,13 @@ impl Pieces<'_> {
             .width(Size::px(3.0))
             .height(Size::fill_minimum()) // the text's height, with Content::fit below
             .background(self.p.line);
-        let body = rect().width(Size::fill()).padding((8.0, 10.0)).child(
-            self.text_in(runs, (font::BODY, self.fg))
-                .font_slant(FontSlant::Italic),
-        );
+        let mut text = self
+            .text_in(runs, (font::BODY, self.fg))
+            .font_slant(FontSlant::Italic);
+        if let Some(f) = font::ITALIC {
+            text = text.font_family(f);
+        }
+        let body = rect().width(Size::fill()).padding((8.0, 10.0)).child(text);
         rect()
             .width(Size::fill())
             .horizontal()

@@ -22,6 +22,9 @@ pub fn span(r: &Run, fg: Color) -> Span<'static> {
     }
     if s.italic {
         span = span.font_slant(FontSlant::Italic);
+        if let Some(f) = font::ITALIC {
+            span = span.font_family(f);
+        }
     }
     if s.strike {
         span = span.text_decoration(TextDecoration::LineThrough);

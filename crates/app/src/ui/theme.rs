@@ -220,6 +220,14 @@ pub fn theme(dark: bool) -> Theme {
 /// caption, overline) where one fits, so moving to it is a rename. Control
 /// has no const: buttons and fields take the window's [`font::BASE_SIZE`].
 pub mod font {
+    /// Italic's family on macOS: the window's (.AppleSystemUIFont) has no
+    /// italic face, so Skia slanted it 14°; "System Font" brings SF's own
+    /// italic, 12° and drawn as italic.
+    pub const ITALIC: Option<&str> = if cfg!(target_os = "macos") {
+        Some("System Font")
+    } else {
+        None
+    };
     /// The window's text: chrome, fields, buttons, a setting's name.
     pub const BASE_SIZE: f32 = 13.0;
     /// A chat's prose: the chrome's size, so a narrow window holds more of

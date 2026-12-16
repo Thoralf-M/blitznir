@@ -22,7 +22,7 @@ use std::sync::Arc;
 const ANSWER: &str = "Use the fluent setters; `gas_budget` alone sets the gas.\n\n\
 ```rust\nlet tx = Tx::new().gas_budget(50).sender(me);\n```\n\n\
 | Pattern | Calls |\n|---|---|\n| Bulk | 1 per gas change |\n| Fluent | n |\n\n\
-* **Concise:** one line per field.\n* **Atomic:** built in one go.";
+* **Concise:** one line per field.\n* **Atomic:** built in *one go*.";
 
 fn chat() -> Chat {
     let mut chat = Chat::new();
