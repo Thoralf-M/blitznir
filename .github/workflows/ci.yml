@@ -34,6 +34,18 @@ jobs:
       # restored and rebuilt per Cargo.lock grew 1.1 → 2.6 GB packed until unpacking
       # it filled the Ubuntu runner's disk
       - uses: Swatinem/rust-cache@v2
+      # sherpa-onnx's prebuilt library (21 MB), outside `target`: under a new Cargo.lock
+      # rust-cache restored a pruned target/sherpa-onnx-prebuilt with no library in it, and
+      # the build script, its output cached, never fetched it again (link error)
+      - name: sherpa-onnx library
+        shell: bash
+        run: |
+          v=$(grep -A1 '^name = "sherpa-onnx-sys"' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          os=$([ "$RUNNER_OS" = macOS ] && echo osx-arm64 || echo linux-x64)
+          name="sherpa-onnx-v$v-$os-static-lib"
+          curl -fsSL --retry 5 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$v/$name.tar.bz2" \
+            | tar -xj -C "$RUNNER_TEMP"
+          echo "SHERPA_ONNX_LIB_DIR=$RUNNER_TEMP/$name/lib" >> "$GITHUB_ENV"
       # the ONNX Runtime the `ort` crate downloads at build time
       - uses: actions/cache@v4
         with:
