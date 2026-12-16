@@ -361,3 +361,22 @@ pub fn the_arrows_cross_between_chats_and_history(proxy: &LaunchProxy) {
         "Chats folded: nothing above"
     );
 }
+
+/// A row's trash deletes it at once; Write out is gone from the rows.
+pub fn a_history_row_deletes_from_its_trash(proxy: &LaunchProxy) {
+    let (panel, mut t, order) = history(proxy, "row-trash", &[]);
+    let at = row(&t, &order[3]);
+    let found = (0..60).map(|i| at.min_x() + 4.0 * i as f32).find_map(|x| {
+        let p = (f64::from(x), f64::from(at.center().y));
+        t.move_cursor(p);
+        animate(&mut t, 700); // the tooltip's delay
+        assert!(label_at(&t, "Write out: paste it into the app you came from").is_none());
+        label_at(&t, "Delete").map(|_| p)
+    });
+    let p = found.expect("a trash on the row");
+    t.click_cursor(p);
+    settle(&mut t);
+    let left: Vec<String> = panel.ui().recent.into_iter().map(|h| h.text).collect();
+    assert!(!left.contains(&order[3]), "deleted");
+    assert_eq!(left.len(), order.len() - 1, "only it");
+}

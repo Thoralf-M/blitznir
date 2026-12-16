@@ -171,7 +171,7 @@ type Told<'a> = (&'a Arc<Panel>, &'a step::Steps);
 
 /// History rows of one kind, with their index in the whole list: a press
 /// reads the row in the transcript and gives History the keys, for the
-/// arrows (step.rs); the icons copy it and write it out.
+/// arrows (step.rs); the icons copy it and delete it.
 fn entries(ui: &Ui, rows: &[(usize, &HistoryItem)], (panel, steps): Told) -> Vec<Element> {
     let reading = ui.about.as_ref().filter(|_| view::viewing(ui));
     let row = |(i, r): &(usize, &HistoryItem)| {
@@ -180,8 +180,8 @@ fn entries(ui: &Ui, rows: &[(usize, &HistoryItem)], (panel, steps): Told) -> Vec
         let cut60: String = words.chars().take(60).collect();
         let more = if cut60.len() < words.len() { "…" } else { "" };
         let said = format!("Copied: {cut60}{more}");
-        let (open, copy, out) = (panel.clone(), panel.clone(), panel.clone());
-        let (text, text2, i, list) = (r.text.clone(), r.text.clone(), *i, steps.clone());
+        let (open, copy, bin) = (panel.clone(), panel.clone(), panel.clone());
+        let (text, item, i, list) = (r.text.clone(), (*r).clone(), *i, steps.clone());
         let replaced = r.kind() == HistoryKind::Replacement;
         let tip = replaced.then(|| {
             let before = r.original.as_deref().unwrap_or("(nothing was selected)");
@@ -192,10 +192,10 @@ fn entries(ui: &Ui, rows: &[(usize, &HistoryItem)], (panel, steps): Told) -> Vec
             tip: "Copy",
             press: EventHandler::new(move |_| copy.copy(text.clone(), said.clone())),
         };
-        let out = Tool {
-            src: icons::OUT,
-            tip: "Write out: paste it into the app you came from",
-            press: EventHandler::new(move |_| out.write_out(Some(text2.clone()))),
+        let delete = Tool {
+            src: icons::TRASH,
+            tip: "Delete",
+            press: EventHandler::new(move |_| bin.delete_row(&item)),
         };
         let row = Row {
             lead: (!r.images.is_empty()).then_some(icons::IMAGE), // sent with images
@@ -210,9 +210,9 @@ fn entries(ui: &Ui, rows: &[(usize, &HistoryItem)], (panel, steps): Told) -> Vec
             tip,
             // a cancelled row has no text to copy: its prompt is in the transcript
             tools: if unanswered.is_some() {
-                vec![]
+                vec![delete]
             } else {
-                vec![copy, out]
+                vec![copy, delete]
             },
             press: EventHandler::new(move |_| {
                 open.open_recent(i);

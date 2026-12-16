@@ -73,10 +73,11 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 120] = tests![
+const TESTS: [Test; 121] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
+    arrows::a_history_row_deletes_from_its_trash,
     arrows::a_tab_focused_history_row_steps_from_itself,
     typing::typing_in_the_list_goes_to_the_composer,
     typing::a_key_typed_while_one_is_sent_again_stays_behind_it,

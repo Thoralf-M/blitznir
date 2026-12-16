@@ -97,6 +97,19 @@ impl Panel {
         }
     }
 
+    /// A History row's trash: gone at once, as the open view's Delete when
+    /// it is the row being read.
+    pub fn delete_row(&self, item: &HistoryItem) {
+        let read = {
+            let v = lock(&self.view);
+            v.ui.about.as_ref().filter(|_| view::viewing(&v.ui)) == Some(item)
+        };
+        if read {
+            return self.delete_viewed();
+        }
+        self.delete_entry(item);
+    }
+
     /// False: it could not be deleted (said why).
     fn delete_entry(&self, item: &HistoryItem) -> bool {
         match self.store.remove_history(item) {
