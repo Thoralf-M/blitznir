@@ -45,8 +45,9 @@ pub fn an_answers_thinking_opens_and_folds_on_a_press(proxy: &LaunchProxy) {
         "a second press hides it"
     );
     // the whole row presses, not just its words: far right, past the title
+    // and short of its Copy
     let words = label_at(&t, row).expect("the folded row");
-    t.click_cursor((f64::from(WINDOW.0) - 40.0, f64::from(words.center().y)));
+    t.click_cursor((f64::from(WINDOW.0) - 80.0, f64::from(words.center().y)));
     settle(&mut t);
     assert!(
         paragraph_with(&t, TRACE).is_some(),

@@ -128,7 +128,9 @@ impl Component for Reasoning {
         let chevron = if shown { icons::OPEN } else { icons::SHUT };
         let panel = use_consume::<Arc<Panel>>();
         let top = toggle(&p, (chevron, title), hot_top, flip.clone());
-        let top = row(&p, top, self.stop.then_some(panel));
+        // folded too: the row keeps its height as it opens
+        let copy = (!trace.is_empty()).then(|| (panel.clone(), trace.to_string()));
+        let top = row(&p, top, (self.stop.then_some(panel), copy));
         let follows = self.fold.is_some().then_some("live");
         // a trace taller than a glance gets a Fold at its end too: no
         // scrolling back up to its row to put it away
@@ -137,6 +139,7 @@ impl Component for Reasoning {
             let text = (marks.plain(trace).into_iter())
                 .fold(Selectable::new(), Selectable::span)
                 .marks(marks.clone())
+                .in_band()
                 .width(Size::fill())
                 .font_size(font::CAPTION)
                 .color(p.muted);
@@ -171,12 +174,18 @@ impl Component for Reasoning {
     }
 }
 
-/// The toggle, and Stop thinking at its end while `stop` holds the panel:
-/// the model answers from what it has thought so far.
-fn row(p: &Palette, top: Rect, stop: Option<Arc<Panel>>) -> Rect {
+/// The toggle, and at its end: Stop thinking while `stop` holds the panel
+/// (the model answers from what it has thought so far), and Copy.
+type Ends = (Option<Arc<Panel>>, Option<(Arc<Panel>, String)>);
+fn row(p: &Palette, top: Rect, (stop, copy): Ends) -> Rect {
     let stop = stop.map(|panel| {
         choice(p, Look::Tool, "Stop thinking", move |_| {
             panel.stop_thinking()
+        })
+    });
+    let copy = copy.map(|(panel, text)| {
+        icons::icon_button(p, icons::COPY, "Copy thinking", true, move |_| {
+            panel.copy(text.clone(), "Copied".into());
         })
     });
     rect()
@@ -186,6 +195,7 @@ fn row(p: &Palette, top: Rect, stop: Option<Arc<Panel>>) -> Rect {
         .cross_align(Alignment::Center)
         .child(rect().width(Size::flex(1.0)).child(top))
         .maybe_child(stop)
+        .maybe_child(copy)
 }
 
 /// The line `share` of the way down a trace's text (laid out at `laid`, in

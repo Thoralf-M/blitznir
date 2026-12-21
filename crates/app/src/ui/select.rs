@@ -92,9 +92,8 @@ impl Selectable {
         self
     }
 
-    /// Text in the band's own scroll: a drag past its edge scrolls it.
-    /// Not in a box with a scroll of its own (a trace): its size reports
-    /// shifted that box's hold on its newest line.
+    /// Text the band scrolls (a trace's too: its box shows it whole): a
+    /// drag past the band's edge scrolls it.
     pub fn in_band(mut self) -> Self {
         self.in_band = true;
         self
