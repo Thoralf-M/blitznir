@@ -53,7 +53,7 @@ impl Panel {
                 false
             }
             Order::Heard(what) => {
-                self.note(&what, false);
+                self.log_command(&what);
                 false
             }
         }

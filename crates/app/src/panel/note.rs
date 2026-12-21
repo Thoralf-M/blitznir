@@ -30,12 +30,18 @@ impl Panel {
         self.note_for("What you can say (\"close\" closes this)", true, SHOW_ASKED);
     }
 
+    /// What was heard, in the command log only: a note at each word was
+    /// more in the way than of use (owner).
+    pub(super) fn log_command(&self, text: &str) {
+        if let Err(e) = self.store.add_command(text) {
+            log::error!("command log: {e}");
+        }
+    }
+
     fn note_for(self: &Arc<Self>, text: &str, miss: bool, show: Duration) {
         // the log has what came of it, not that it is under way ("Looking for …")
-        if !text.ends_with('…')
-            && let Err(e) = self.store.add_command(text)
-        {
-            log::error!("command log: {e}");
+        if !text.ends_with('…') {
+            self.log_command(text);
         }
         let help = match miss {
             true => phrases(&self.cfg().wake),

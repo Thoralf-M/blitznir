@@ -219,9 +219,9 @@ impl Driver {
         }
     }
 
-    /// Said to us, but nothing came of it: the tray says what was heard, so
-    /// a misheard word shows as one.
+    /// Said to us, but nothing came of it: the command log says what was
+    /// heard, so a misheard word shows as one.
     fn no_command(&self, text: &str) {
-        (self.flash)(&format!("Heard \"{text}\": no command"));
+        self.heard(format!("Heard \"{text}\": no command"));
     }
 }

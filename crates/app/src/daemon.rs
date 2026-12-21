@@ -183,7 +183,7 @@ fn hands(
     let (t, to) = (tray.clone(), own.clone());
     // the note at the top of the screen once the panel exists, else the tray
     let flash = move |msg: &str| match to.get().and_then(Weak::upgrade) {
-        Some(p) => p.note(msg, msg.ends_with("no command")),
+        Some(p) => p.note(msg, false),
         None => t.flash(msg),
     };
     let to = own.clone();
