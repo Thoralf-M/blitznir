@@ -66,14 +66,30 @@ impl Driver {
     ) -> Option<Act> {
         if let Some(f) = feed {
             self.early = Some((now, f)); // this utterance's frames: a hit or its end may start from them
+            self.looked_away = false;
         }
         let w = self.on.as_ref()?.0.clone();
-        if self.dictator.phase() != Phase::Idle || self.fixing.in_box() || self.early.is_none() {
+        if self.dictator.phase() != Phase::Idle
+            || self.fixing.in_box()
+            || self.early.is_none()
+            || self.looked_away
+        {
             return None;
         }
-        let text = self.dictator.transcribe(clip)?;
+        let text = self.dictator.transcribe(clip, false)?;
         log::debug!(target: SAID, "early look ({:.1} s): {text:?}", clip.len() as f32 / blitznir_core::segmenter::SAMPLE_RATE as f32);
         use blitznir_core::wake::{fix_instruction, hey_first, said_prefix};
+        // past the phrase's words and none of it at the start: the later
+        // looks, each a decode of a longer clip, would say the same (7 looks
+        // of every utterance were most of the CPU while people talked)
+        let most = (blitznir_core::wake::alternatives(&w.wake))
+            .map(|p| p.split_whitespace().count())
+            .max()
+            .unwrap_or(0);
+        if text.split_whitespace().count() > most + 1 && said_prefix(&text, &w.wake).is_none() {
+            self.looked_away = true;
+            return None;
+        }
         // "hey blitz": its "hey" heard, as the utterance's check wants;
         // "blitz …" alone is a command
         let hey = w.wake.split_whitespace().count() < 2 || hey_first(&text);

@@ -194,6 +194,10 @@ impl Recognizer for TwoPass {
     fn preview(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
         self.preview.transcribe(pcm16k)
     }
+
+    fn two_pass(&self) -> bool {
+        true
+    }
 }
 
 pub struct Parakeet(ParakeetTDT);
@@ -201,8 +205,12 @@ pub struct Parakeet(ParakeetTDT);
 impl Parakeet {
     pub fn load(dir: &Path) -> Result<Parakeet> {
         let started = Instant::now();
-        // past 4 intra-op threads the encoder barely scales (measured)
-        let cfg = ExecutionConfig::new().with_intra_threads(4);
+        // past 4 intra-op threads the encoder barely scales (measured); no
+        // spinning between decodes: the wake checks decode all talk in the
+        // room, and the idle pool spun ~20 % of that CPU
+        let cfg = ExecutionConfig::new()
+            .with_intra_threads(4)
+            .with_custom_configure(|b| Ok(b.with_intra_op_spinning(false)?));
         let mut p = Parakeet(ParakeetTDT::from_pretrained(dir, Some(cfg)).map_err(stt_error)?);
         // the first decode pays one-off setup costs; not the user's first words
         p.transcribe(&vec![0.0; SAMPLE_RATE / 2])?;

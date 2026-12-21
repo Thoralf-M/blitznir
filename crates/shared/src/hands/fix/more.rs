@@ -62,7 +62,7 @@ impl Driver {
             listening.store(false, Ordering::Release);
             log::info!("wake: fix instruction: {head} + {} samples", pcm.len());
             let heard = move |d: &mut Driver| {
-                let more = words.then(|| d.dictator.transcribe(&pcm)).flatten();
+                let more = words.then(|| d.dictator.transcribe(&pcm, true)).flatten();
                 if more.as_deref().is_some_and(|m| is_command(m, CANCEL)) {
                     return log::info!("wake: fix cancelled while its instruction was said");
                 }

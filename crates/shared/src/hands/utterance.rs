@@ -4,6 +4,7 @@
 use super::Driver;
 use blitznir_core::{
     SAID,
+    config::Wake,
     dictation::Phase,
     wake::{Act, Kind},
 };
@@ -19,7 +20,7 @@ impl Driver {
     fn long_opens(&mut self, clip: &[f32], edits: &str) -> bool {
         let head = &clip[..clip.len().min(crate::wake::CLIP * 3 / 2)];
         let head = (!edits.is_empty())
-            .then(|| self.dictator.transcribe(head))
+            .then(|| self.dictator.transcribe(head, false))
             .flatten();
         // its audio too: commands in long ones (over music) were missed most
         let named = (head.as_deref().zip(self.on.as_ref()))
@@ -38,6 +39,22 @@ impl Driver {
         }
         opens
     }
+    /// The fast model screens the room's talk; a text that may be kept (an
+    /// edit's words, a command's) is decoded again by the full one.
+    fn utterance_text(&self, clip: &[f32], armed: bool, w: &Wake) -> Option<String> {
+        let text = self.dictator.transcribe(clip, false)?;
+        // a lone "blitz" before: these are its command's words
+        let kept = armed
+            || self.blitz.is_some()
+            || self.fixing.awaiting.is_some()
+            || blitznir_core::wake::names_command(&text, w)
+            || self.fixing.up();
+        Some(match kept && self.dictator.two_pass() {
+            true => self.dictator.transcribe(clip, true).unwrap_or(text),
+            false => text,
+        })
+    }
+
     /// A short utterance, or any while a send phrase could follow: the
     /// transcript has a phrase right where the spotter missed it (a
     /// speaker's clear "hey blitz" five times in a row).
@@ -64,7 +81,7 @@ impl Driver {
         if edit_only && !self.long_opens(clip, &w.fix_in_dictation()) {
             return None;
         }
-        let Some(text) = self.dictator.transcribe(clip) else {
+        let Some(text) = self.utterance_text(clip, armed, &w) else {
             log::info!("wake: an utterance the speech model could not take");
             return None;
         };

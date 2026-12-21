@@ -13,7 +13,7 @@ impl Driver {
     /// live into its field (the countdown, Done, "blitz send" to finish)
     /// and asked on the edit's latest version. Whether it took `feed`.
     pub(in crate::hands) fn refine_live(&mut self, feed: &mut Option<Receiver<Vec<f32>>>) -> bool {
-        let up = (self.fixing.app.as_ref()).is_some_and(|app| app(Fix::Up));
+        let up = self.fixing.up();
         let Some(f) = feed.take().filter(|_| up) else {
             return false;
         };

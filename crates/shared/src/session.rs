@@ -205,7 +205,8 @@ impl Dictator {
 
     /// The loaded model's text for `pcm` while no dictation uses it; None:
     /// one does, or none is loaded (hands-free's check of a wake phrase).
-    pub fn transcribe(&self, pcm: &[f32]) -> Option<String> {
+    /// `kept`: the full model's text, else the fast one's (checks hear all talk).
+    pub fn transcribe(&self, pcm: &[f32], kept: bool) -> Option<String> {
         let phase = self.phase();
         if phase != Phase::Idle {
             log::info!("transcribe: skipped, a session runs ({phase:?})");
@@ -216,21 +217,21 @@ impl Dictator {
             log::info!("transcribe: skipped, the model is in use");
             return None;
         };
-        let tokens = match rec.as_mut()?.transcribe(pcm) {
+        let tokens = match rec.as_mut()?.decode(pcm, kept) {
             Ok(t) => t,
             Err(e) => {
                 log::warn!("transcribe: {e}");
                 return None;
             }
         };
-        Some(
-            tokens
-                .iter()
-                .map(|t| t.text.as_str())
-                .collect::<String>()
-                .trim()
-                .to_string(),
-        )
+        let text: String = tokens.iter().map(|t| t.text.as_str()).collect();
+        Some(text.trim().to_string())
+    }
+
+    /// Whether `transcribe(_, true)` is another model's text than `false`'s
+    /// (false while a session holds the model: the fast text stands).
+    pub fn two_pass(&self) -> bool {
+        (self.rec.try_lock()).is_ok_and(|r| r.as_ref().is_some_and(|r| r.two_pass()))
     }
 
     fn set(&self, phase: Phase, stop: Option<Arc<AtomicBool>>) {

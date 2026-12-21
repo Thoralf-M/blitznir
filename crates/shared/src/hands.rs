@@ -104,6 +104,7 @@ impl Hands {
             woke: false,
             feed: None,
             early: None,
+            looked_away: false,
             last: None,
             alone: None,
             blitz: None,
@@ -174,6 +175,9 @@ struct Driver {
     /// The frames from the running utterance's start (its first early look):
     /// a spotter hit or the short utterance's end starts from them.
     early: Option<(Instant, mpsc::Receiver<Vec<f32>>)>,
+    /// The running utterance's early look heard other words first: no more
+    /// looks until the next one.
+    looked_away: bool,
     /// The last hands-free dictation's app and text, for "scratch that"
     /// after it ended.
     last: Option<(blitznir_core::platform::Focus, String)>,

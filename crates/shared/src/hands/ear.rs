@@ -110,7 +110,7 @@ impl Driver {
     /// The speech model's second opinion on a wake phrase the
     /// spotter heard (false while a dictation runs: nothing would follow).
     pub(super) fn confirmed(&self, kind: Kind, clip: &[f32]) -> bool {
-        let (Some(text), Some((w, _))) = (self.dictator.transcribe(clip), &self.on) else {
+        let (Some(text), Some((w, _))) = (self.dictator.transcribe(clip, false), &self.on) else {
             return false;
         };
         if blitznir_core::wake::fix_instruction(&text, &w.fix_in_dictation()).is_some() {

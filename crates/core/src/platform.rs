@@ -219,6 +219,21 @@ pub trait Recognizer: Send {
     fn preview(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
         self.transcribe(pcm16k)
     }
+
+    /// `transcribe`'s text if `kept`, else `preview`'s: hands-free's checks
+    /// hear all talk in the room, and Cohere's took 2.7 cores on a recording.
+    fn decode(&mut self, pcm16k: &[f32], kept: bool) -> Result<Vec<Token>> {
+        match kept {
+            true => self.transcribe(pcm16k),
+            false => self.preview(pcm16k),
+        }
+    }
+
+    /// Whether `transcribe` is another model than `preview`: else a second
+    /// decode of the same clip would say the same.
+    fn two_pass(&self) -> bool {
+        false
+    }
 }
 
 /// `s` as one POSIX shell word: `[capture] cmd` gets its `{path}` this way.

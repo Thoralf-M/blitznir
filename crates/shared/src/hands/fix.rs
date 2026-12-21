@@ -110,6 +110,11 @@ impl Fixing {
         self.instructing || self.heard_live
     }
 
+    /// Whether an edit's box is up (`Fix::Up`).
+    pub(super) fn up(&self) -> bool {
+        (self.app.as_ref()).is_some_and(|app| app(Fix::Up))
+    }
+
     /// The instruction has words so far.
     pub(super) fn has_said(&self) -> bool {
         self.said.chars().any(char::is_alphanumeric)
