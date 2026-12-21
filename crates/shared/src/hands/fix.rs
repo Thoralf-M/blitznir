@@ -139,20 +139,23 @@ impl Hands {
     }
 
     /// The app's own field ([`Fixing::own`]): "blitz edit" in its window.
-    pub fn on_own_field(&self, own: impl Fn() -> Option<String> + Send + 'static) {
+    /// `own(None)` reads it; `own(Some((read, kept)))` sets it to `kept` (a
+    /// take-back) if it still holds `read`, Some if it did.
+    pub fn on_own_field(&self, own: impl Fn(Option<Pair>) -> Option<String> + Send + 'static) {
         let own: OwnField = Box::new(own);
         let _ = (self.tx).send(Msg::Run(Box::new(move |d| d.fixing.own = Some(own))));
     }
 }
 
-type OwnField = Box<dyn Fn() -> Option<String> + Send>;
+type Pair = (String, String);
+type OwnField = Box<dyn Fn(Option<Pair>) -> Option<String> + Send>;
 
 impl Driver {
     /// The text before the caret in `to`: another app's by the platform,
     /// ours (no app named) by the app.
     pub(super) fn field_of(&self, to: &Focus) -> Option<String> {
         match (to.0, &self.fixing.own) {
-            (None, Some(own)) => own().or_else(|| self.platform.text_before_caret(to)),
+            (None, Some(own)) => own(None).or_else(|| self.platform.text_before_caret(to)),
             _ => self.platform.text_before_caret(to),
         }
     }

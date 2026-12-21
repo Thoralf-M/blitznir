@@ -75,7 +75,7 @@ macro_rules! tests {
 }
 
 /// Every test, run in this order on the one proxy.
-const TESTS: [Test; 123] = tests![
+const TESTS: [Test; 124] = tests![
     arrows::the_arrows_step_through_the_chats,
     arrows::a_tab_focused_row_steps_too,
     arrows::history_rows_step_across_their_lists,
@@ -199,6 +199,7 @@ const TESTS: [Test; 123] = tests![
     fix_voice::a_changed_edit_ends_after_its_time,
     fix_voice::a_changed_nothing_box_says_it_still_listens,
     fix_voice::the_send_phrase_runs_the_panels_rewrite,
+    fix_voice::the_scratch_phrase_takes_back_in_the_composer,
 ];
 
 fn main() {

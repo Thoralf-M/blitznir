@@ -206,7 +206,7 @@ fn hands(
 /// ends then, not with the dictation.
 fn fix_to_panel(hands: &Hands, own: &Later<Weak<Panel>>, caret: &Arc<Caret>) {
     let (own, caret, mine) = (own.clone(), caret.clone(), own.clone());
-    hands.on_own_field(move || mine.get().and_then(Weak::upgrade)?.own_field());
+    hands.on_own_field(move |set| mine.get().and_then(Weak::upgrade)?.own_field(set));
     hands.on_fix(move |f| {
         if matches!(f, Fix::Listening(_)) {
             caret.phase(Phase::Idle);

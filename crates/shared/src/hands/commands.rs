@@ -284,6 +284,18 @@ impl Driver {
             log::info!("wake: a command heard, but another app is in front");
             return false;
         }
+        // our own composer is set, not typed into: see Panel::own_field
+        if to.0.is_none()
+            && let Some(own) = &self.fixing.own
+            && own(Some((text.clone(), kept.clone()))).is_some()
+        {
+            log::info!(
+                "wake: took back {} characters of our own field",
+                text.len() - kept.len()
+            );
+            *text = kept;
+            return true;
+        }
         // as the eye counts: by code point an emoji took two Backspaces
         let n = blitznir_core::textproc::backspaces(&text[kept.len()..]);
         if n == 0 {

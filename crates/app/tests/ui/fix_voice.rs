@@ -128,3 +128,28 @@ pub fn the_send_phrase_runs_the_panels_rewrite(proxy: &LaunchProxy) {
     assert!(!panel.order(Order::Submit), "busy: no second job");
     panel.escape();
 }
+
+/// "blitz delete" dictated into our own composer: the take-back sets it
+/// there, as Backspaces posted to our own window never reached it (the
+/// owner's "Scratched" with the text still there); ⌘Z brings it back. A
+/// composer changed since it was read (cleared, sent) is left alone.
+pub fn the_scratch_phrase_takes_back_in_the_composer(proxy: &LaunchProxy) {
+    use blitznir_app::panel::Mode;
+    let cfg = local_config(&silent_endpoint());
+    let panel = panel_over(proxy, "scratch-own", &[], fake(), cfg);
+    let set = |read: &str| Some((read.to_string(), "Kept.".to_string()));
+    assert_eq!(panel.own_field(set("Kept. Gone.")), None, "no panel shown");
+    panel.open(Mode::Chat, Some(String::new()));
+    wait_for("the panel", || panel.ui().shown);
+    panel.set_composer("Kept. Gone.".into());
+    assert_eq!(panel.own_field(None).as_deref(), Some("Kept. Gone."));
+    assert_eq!(panel.own_field(set("Old. Text.")), None, "changed since");
+    assert_eq!(panel.ui().composer.text, "Kept. Gone.");
+    assert_eq!(
+        panel.own_field(set("Kept. Gone.")).as_deref(),
+        Some("Kept.")
+    );
+    assert_eq!(panel.ui().composer.text, "Kept.");
+    assert!(panel.undo_composer(false), "⌘Z takes the take-back back");
+    assert_eq!(panel.ui().composer.text, "Kept. Gone.");
+}

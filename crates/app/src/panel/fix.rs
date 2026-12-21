@@ -286,8 +286,13 @@ impl Panel {
     }
 
     /// The composer's text while the panel shows: "blitz edit" said there
-    /// edits it (hands-free reads no other field then).
-    pub fn own_field(&self) -> Option<String> {
+    /// edits it (hands-free reads no other field then). `set` (read, kept):
+    /// hands-free's take-back, set here as an edit (⌘Z undoes it), not
+    /// Backspaces: keys posted to our own window never reached the composer.
+    pub fn own_field(&self, set: Option<(String, String)>) -> Option<String> {
+        if let Some(set) = set {
+            return self.take_back_composer(set);
+        }
         // asked only when no other app is in front; the window's own focus
         // is no test: its boxes and the dictation's wave come and go
         let v = lock(&self.view);
@@ -304,8 +309,22 @@ impl Panel {
     /// named: our own window) the composer's.
     pub(super) fn field_or_own(&self, to: &Focus) -> String {
         let field = self.platform.text_before_caret(to);
-        let own = || to.0.is_none().then(|| self.own_field()).flatten();
+        let own = || to.0.is_none().then(|| self.own_field(None)).flatten();
         field.or_else(own).unwrap_or_default()
+    }
+
+    /// The composer set to `kept` if the panel shows it still holding
+    /// `read` (else an old dictation's text came back); ⌘Z takes it back.
+    fn take_back_composer(&self, (read, kept): (String, String)) -> Option<String> {
+        let mut v = lock(&self.view);
+        if !v.ui.shown || v.ui.composer.text != read {
+            return None;
+        }
+        v.ui.composer.set(kept.clone());
+        v.composer_undo = Some((read, kept.clone()));
+        drop(v);
+        self.notify();
+        Some(kept)
     }
 
     /// A confirmed edit of the composer: set there, ⌘Z takes it back.
