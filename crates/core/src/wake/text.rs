@@ -310,6 +310,33 @@ pub fn hey_first(text: &str) -> bool {
     .is_some_and(|c| "HhХхЭэ".contains(c))
 }
 
+/// The spotter's clip of the wake phrase as its last word and more, with
+/// no "hey" before it ("Blitzpause.", "Blitz Power."): a go-to's or other
+/// command's start, no wake phrase. 5 of a day's 6 spotter hits were.
+pub fn end_and_more(text: &str, wake: &str) -> bool {
+    // each phrase of two words or more: (its word before the last, its last)
+    let pairs: Vec<(String, String)> = (alternatives(wake))
+        .filter_map(|p| match p.split_whitespace().collect::<Vec<_>>()[..] {
+            [.., a, b] => Some((letters(a), letters(b))),
+            _ => None,
+        })
+        .collect();
+    let ws: Vec<String> = words(text).into_iter().map(letters).collect();
+    // "hey" (any phrase's word before) right before it, anywhere: "normal
+    // reden, hey blitz und dann"
+    let hey = |i: usize| {
+        i > 0 && (hey_first(&ws[i - 1]) || pairs.iter().any(|(a, _)| opens(&ws[i - 1], a)))
+    };
+    pairs.iter().any(|(_, end)| {
+        let n = end.chars().count();
+        ws.iter().enumerate().any(|(i, w)| {
+            let head: String = w.chars().take(n).collect();
+            let more = w.chars().count() >= n + 2 || i + 1 < ws.len();
+            opens(&head, end) && more && !hey(i)
+        })
+    })
+}
+
 /// Whether `text`, a dictation's live transcript, ends with one of
 /// `setting`'s phrases all but exactly (one letter off at most): said to
 /// end it. The spotter missed a speaker's "all done" the transcript had

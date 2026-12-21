@@ -305,3 +305,35 @@ fn a_cut_off_command_start_is_no_wake_phrase() {
         assert!(is_command(said, opens[0]), "{said}");
     }
 }
+
+/// The spotter's "hey blitz" clips of a day, as Parakeet heard them: the
+/// commands with no "hey" are none.
+#[test]
+fn blitz_and_more_without_hey_is_a_command() {
+    for t in [
+        "Blitzpause.",
+        "Blitzport.",
+        "Blitzklow.",
+        "Blitz Power.",
+        "Blitz die",
+    ] {
+        assert!(end_and_more(t, "hey blitz"), "{t}");
+    }
+    for t in [
+        "Hey Blitz.",
+        "Hablit, Blitzpause.",
+        "Blitz.",
+        "Ein Blitz.",
+        "Hey Blitz Power.",
+        "normal reden hey blitz und dann",
+        "before the wake word hey blitz and",
+    ] {
+        assert!(!end_and_more(t, "hey blitz"), "{t}");
+    }
+    assert!(!end_and_more("Ok Blitz Pause.", "hey blitz, ok blitz"));
+    assert!(end_and_more("Blitz Pause.", "hey blitz, ok blitz"));
+    assert!(
+        !end_and_more("Blitz Power.", "blitz"),
+        "a one-word wake phrase"
+    );
+}

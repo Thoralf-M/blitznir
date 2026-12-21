@@ -125,7 +125,8 @@ impl Driver {
         // "blitz computer use" (its utterance does it)
         let said_one =
             cmds.iter().chain(&opens).any(|c| is_command(&text, c)) || command_start(&text, &opens);
-        let command = (said_one || command_like(&text, &cmds)) && !command_like(&text, &[&w.wake]);
+        let command = (said_one || command_like(&text, &cmds)) && !command_like(&text, &[&w.wake])
+            || kind == Kind::Wake && blitznir_core::wake::end_and_more(&text, &w.wake);
         // the spotter took "Blitz, stopp." for the wake phrase; mid-dictation
         // it ends the dictation, never an agent (or its stop command)
         if self.idle() && is_command(&text, &w.stop) {
