@@ -37,6 +37,25 @@ fn doing(translate: bool, quick: bool, label: &str) -> (Doing, Made) {
 }
 
 impl Panel {
+    /// The model warmed while the user speaks, when its answer follows the
+    /// dictation: into our composer (a chat, its rewrite) or `rewrite_auto`.
+    /// Not each dictation: it would load what was freed for other work.
+    pub(super) fn prewarm(&self) {
+        let cfg = self.cfg();
+        let shown = lock(&self.view).ui.shown;
+        let (Some(me), Ok((ep, model))) = (self.me.upgrade(), self.target(&cfg)) else {
+            return;
+        };
+        let warm = move || {
+            me.block_on(me.client.prewarm(&ep, &model));
+        };
+        if (shown || cfg.dictation.rewrite_prompt().is_some())
+            && let Err(e) = super::spawn("prewarm", warm)
+        {
+            log::warn!("prewarm: {e}");
+        }
+    }
+
     /// Return: the button config.toml marks for it (`enter`, in a chat
     /// `chat_enter`), else Chat, in a chat Send.
     pub fn submit(self: &Arc<Self>) {

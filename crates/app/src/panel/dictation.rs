@@ -28,6 +28,9 @@ impl Panel {
         if changed {
             self.with_ui(|ui| ui.dictating = on);
         }
+        if changed && on {
+            self.prewarm();
+        }
     }
 
     /// A dictation ended with `text`; `shown`: it is on the screen (live,

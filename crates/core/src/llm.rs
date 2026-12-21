@@ -10,6 +10,7 @@ mod served;
 mod sse;
 mod stream;
 pub mod vision;
+mod warm;
 
 use crate::{
     Error, Result,
@@ -21,7 +22,10 @@ use regex::Regex;
 use serde_json::Value;
 pub use served::served_instead;
 use sse::strip_wrappers;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 pub use stream::Answer;
 use tokio::sync::watch;
 
@@ -98,6 +102,8 @@ fn portable(url: &str, mut body: Value) -> Value {
 
 pub struct Client {
     http: reqwest::Client,
+    /// When the last chat request went out ([`Client::prewarm`]).
+    used: Mutex<Option<Instant>>,
 }
 
 impl Client {
@@ -107,7 +113,10 @@ impl Client {
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(180))
             .build()?;
-        Ok(Client { http })
+        Ok(Client {
+            http,
+            used: Mutex::default(),
+        })
     }
 
     fn request(

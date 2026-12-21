@@ -85,6 +85,7 @@ impl Client {
         (on_delta, on_think, unwrap): Calls<'_, '_, '_>,
         cancel: &CancellationToken,
     ) -> Result<Attempt> {
+        self.used_now();
         let send = self
             .request(reqwest::Method::POST, ep, "chat/completions")
             .json(body)

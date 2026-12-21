@@ -376,3 +376,20 @@ async fn server_errors_and_a_dead_endpoint_are_readable() {
             .starts_with("cannot reach LM Studio")
     );
 }
+
+/// A recording's warm-up: one 1-token request, none again within a minute
+/// (the server is warm; the model's answer follows by then).
+#[tokio::test]
+async fn a_warm_up_asks_one_token_once_a_minute() {
+    let m = mock(vec![Reply::Plain(200, "{}".into())], "");
+    let client = Client::new().unwrap();
+    let mut cloud = m.ep.clone();
+    cloud.url = "https://api.example.com/v1/".into();
+    assert!(!client.prewarm(&cloud, "m").await, "a cloud server: none");
+    assert!(client.prewarm(&m.ep, "m").await, "cold: sent");
+    assert!(!client.prewarm(&m.ep, "m").await, "within a minute: not");
+    let asked = m.requests.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1["max_tokens"], 1);
+    assert_eq!(asked[0].1["model"], "m");
+}
