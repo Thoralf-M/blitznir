@@ -230,13 +230,27 @@ impl Session<'_> {
         }
     }
 
-    fn offer(&mut self, heard: &str) {
-        let heard = &self.unhead(heard);
+    /// The live text may still be the wake phrase, half heard or misheard: no more words than it
+    /// has, and none of them taken off. "Hey " and "Heblitz." flashed in the field until the next
+    /// ticks heard it whole; the final pass types a dictation this short.
+    fn maybe_head(&self, heard: &str, unheaded: &str) -> bool {
+        let count = |s: &str| s.split_whitespace().count();
+        let most = crate::wake::alternatives(&self.opts.head).map(count).max();
+        self.typer.typed.is_empty()
+            && count(heard) <= most.unwrap_or(0)
+            && count(unheaded) == count(heard)
+    }
+
+    fn offer(&mut self, raw: &str) {
+        let heard = &self.unhead(raw);
         crate::lock(&self.opts.text).clone_from(heard);
         let n = heard.split_whitespace().count();
         if n > self.words {
             self.words = n;
             *crate::lock(&self.opts.words) = Some(Instant::now());
+        }
+        if self.maybe_head(raw, heard) {
+            return;
         }
         let target = self.opts.vocab.apply(heard);
         // the fix phrase and its instruction go to the fix's box, not here

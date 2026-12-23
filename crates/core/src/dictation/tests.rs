@@ -369,6 +369,7 @@ fn either_hotkey_stops_and_nothing_starts_while_busy() {
     }
 }
 
+mod head;
 mod instruction;
 mod lead;
 mod tidy;

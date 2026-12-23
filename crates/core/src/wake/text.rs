@@ -160,6 +160,14 @@ fn head_words(words: &[&str], wake: &str) -> Option<usize> {
     if let Some(k) = longest.max() {
         return Some(k);
     }
+    // the whole phrase run together: "Heblitz." of a live text's first words
+    let first = letters(words.first()?);
+    if alternatives(wake).any(|p| {
+        let joined = letters(p);
+        p.contains(' ') && distance(&first, &joined) <= joined.chars().count() / 4
+    }) {
+        return Some(1);
+    }
     // the dictation's own spelling: any word, then the last one as written
     // and a mark after it ("Okay Blitz,"); "Der Blitz hat…" has none
     let last = alternatives(wake).next()?.split_whitespace().last()?;

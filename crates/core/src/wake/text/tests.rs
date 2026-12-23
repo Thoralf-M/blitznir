@@ -298,6 +298,9 @@ fn the_wake_phrase_comes_off_as_the_dictation_wrote_it() {
         strip_head("Okay Blitz, let's test it.", w),
         "Let's test it."
     );
+    for joined in ["Heblitz.", "Heyblitz", "Hablitz,"] {
+        assert_eq!(strip_head(&format!("{joined} Um if"), w), "Um if");
+    }
     for t in [
         "He played football.",
         "Okay, let's go.",
