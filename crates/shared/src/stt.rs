@@ -16,6 +16,11 @@ use parakeet_rs::{ExecutionConfig, ParakeetTDT, TimestampMode, Transcriber};
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -165,7 +170,7 @@ pub fn load(paths: &Paths, m: SttModel, languages: &[String]) -> Result<Box<dyn 
     Ok(match m {
         SttModel::Cohere => Box::new(TwoPass {
             text: cohere::Cohere::load(&model_dir(paths, m), languages)?,
-            preview: parakeet(SttModel::Int8)?,
+            preview: Previewer::new(parakeet(SttModel::Int8)?)?,
         }),
         _ => Box::new(parakeet(m)?),
     })
@@ -177,7 +182,67 @@ pub fn load(paths: &Paths, m: SttModel, languages: &[String]) -> Result<Box<dyn 
 /// decoding fine on its own.
 struct TwoPass {
     text: cohere::Cohere,
-    preview: Parakeet,
+    preview: Previewer,
+}
+
+/// Parakeet on a thread of its own, so a stop need not wait for the preview in flight: the
+/// waiter gives up, and the decode ends unseen while Cohere runs.
+struct Previewer {
+    jobs: mpsc::Sender<(u64, Vec<f32>)>,
+    done: mpsc::Receiver<(u64, Result<Vec<Token>>)>,
+    next: u64,
+    abort: Option<Arc<AtomicBool>>,
+}
+
+impl Previewer {
+    fn new(mut p: Parakeet) -> Result<Previewer> {
+        let (jobs, rx) = mpsc::channel::<(u64, Vec<f32>)>();
+        let (tx, done) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("parakeet".into())
+            .spawn(move || {
+                for (id, pcm) in rx {
+                    if tx.send((id, p.transcribe(&pcm))).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Previewer {
+            jobs,
+            done,
+            next: 0,
+            abort: None,
+        })
+    }
+
+    fn decode(&mut self, pcm16k: &[f32], abortable: bool) -> Result<Vec<Token>> {
+        let stopped = || {
+            abortable
+                && self
+                    .abort
+                    .as_ref()
+                    .is_some_and(|a| a.load(Ordering::Acquire))
+        };
+        if stopped() {
+            return Err(Error::Cancelled); // no new decode beside Cohere's final pass
+        }
+        self.next += 1;
+        let id = self.next;
+        let gone = || Error::Stt("the Parakeet thread is gone".into());
+        self.jobs.send((id, pcm16k.to_vec())).map_err(|_| gone())?;
+        loop {
+            match self.done.recv_timeout(Duration::from_millis(5)) {
+                Ok((got, r)) if got == id => return r,
+                Ok(_) => {} // an abandoned preview's text
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if stopped() {
+                        return Err(Error::Cancelled); // the stop throws its text away
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(gone()),
+            }
+        }
+    }
 }
 
 impl Recognizer for TwoPass {
@@ -188,11 +253,15 @@ impl Recognizer for TwoPass {
                 Err(e) => log::warn!("cohere failed, {attempt}: {e}"),
             }
         }
-        self.preview.transcribe(pcm16k)
+        self.preview.decode(pcm16k, false)
     }
 
     fn preview(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
-        self.preview.transcribe(pcm16k)
+        self.preview.decode(pcm16k, true)
+    }
+
+    fn abort_previews_on(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.preview.abort = stop;
     }
 
     fn two_pass(&self) -> bool {

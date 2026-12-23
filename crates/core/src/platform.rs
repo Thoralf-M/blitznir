@@ -229,6 +229,11 @@ pub trait Recognizer: Send {
         }
     }
 
+    /// While `stop` is set, a `preview` returns at once (an error, the segmenter keeps the last
+    /// text) instead of waiting out a decode whose text the stop throws away: 188 of 300 stops
+    /// waited for one (605 ms in one). `None` ends it. Only a two-model recognizer can do this.
+    fn abort_previews_on(&mut self, _stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {}
+
     /// Whether `transcribe` is another model than `preview`: else a second
     /// decode of the same clip would say the same.
     fn two_pass(&self) -> bool {

@@ -240,6 +240,7 @@ impl Segmenter {
                 // a live preview is redone next tick: a failed one keeps the last words
                 true => match rec.preview(&self.seg) {
                     Ok(heard) => heard,
+                    Err(crate::Error::Cancelled) => return Ok(()), // the recording stopped
                     Err(e) => {
                         log::warn!("preview failed, the last text kept: {e}");
                         return Ok(());

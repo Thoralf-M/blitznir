@@ -264,8 +264,7 @@ impl Dictator {
         self.step(live, feed, false);
     }
 
-    /// A press; `start_only`: one that would stop a session does nothing.
-    /// True: a session started.
+    /// A press; `start_only`: one that would stop a session does nothing. True: one started.
     fn step(
         self: &Arc<Self>,
         live: bool,
@@ -343,14 +342,11 @@ impl Dictator {
             let w = lock(&self.cfg).wake.clone();
             // it heard the phrase's end, maybe as the transcript did
             let heard = std::mem::take(&mut *lock(&self.heard_head));
-            opts.head = match heard.is_empty() {
-                true => w.wake.clone(),
-                false => format!("{}, {heard}", w.wake),
-            };
-            opts.fix = match w.enabled {
-                true => w.fix_in_dictation(),
-                false => String::new(),
-            };
+            opts.head = format!("{}, {heard}", w.wake);
+            opts.head.truncate(opts.head.trim_end_matches(", ").len());
+            if w.enabled {
+                opts.fix = w.fix_in_dictation();
+            }
             opts.tail = w.stop;
         }
         opts.words = self.words.clone();
@@ -367,7 +363,11 @@ impl Dictator {
         opts.tidy = lock(&self.app).as_ref().map(|a| a.0.clone());
         let text = match lock(&self.rec).as_mut() {
             Some(rec) => {
-                dictation::run(&rx, stop, rec.as_mut(), &*self.platform, &self.store, &opts)
+                rec.abort_previews_on(Some(stop.clone()));
+                let text =
+                    dictation::run(&rx, stop, rec.as_mut(), &*self.platform, &self.store, &opts);
+                rec.abort_previews_on(None);
+                text
             }
             None => String::new(), // step() starts nothing before ready()
         };
