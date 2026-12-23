@@ -39,6 +39,27 @@ fn key(t: &mut TestingRunner, key: NamedKey, shift: bool) {
     settle(t);
 }
 
+/// ⌘F, then `text` into the bar. The field takes the keys a frame or more after it shows: typed
+/// at once, "atomic" went to the sidebar's search on the CI's slower Mac.
+fn find_text(t: &mut TestingRunner, text: &str) {
+    command(t, "f", false);
+    wait_for("the bar's field to take the keys", || {
+        settle(t);
+        // right of the sidebar, above the chat
+        super::arrows::focused(t).is_some_and(|at| at.min_x() > 200.0 && at.max_y() < 70.0)
+    });
+    t.write_text(text);
+    settle(t);
+}
+
+/// `count` ("1 of 3") in the bar: the search runs a frame after the typing.
+fn wait_count(t: &mut TestingRunner, count: &str) {
+    wait_for(count, || {
+        settle(t);
+        label_at(t, count).is_some()
+    });
+}
+
 /// The bar on screen: its empty field's placeholder, or its count.
 fn bar(t: &TestingRunner) -> bool {
     paragraph_with(t, "Find in this chat").is_some()
@@ -135,12 +156,10 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
     let (mut t, platform, panel) = chat_open(proxy, "chat-find");
     command(&mut t, "F", true);
     assert!(!bar(&t), "⌘⇧F: the sidebar's search, no bar");
-    command(&mut t, "f", false);
-    assert!(bar(&t), "⌘F: the bar");
-    t.write_text("atomic");
-    settle(&mut t);
+    find_text(&mut t, "atomic");
+    wait_count(&mut t, "1 of 3");
+    animate(&mut t, 500); // scrolled into view
     shot(&mut t, "chat-find");
-    assert!(label_at(&t, "1 of 3").is_some(), "three in the answer");
     let first = marked(&t, "Atomic");
     assert_eq!(
         first.len(),
@@ -155,7 +174,8 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
     in_view(first[0]); // "1 of 3"
     key(&mut t, NamedKey::Enter, false);
     key(&mut t, NamedKey::Enter, false);
-    assert!(label_at(&t, "3 of 3").is_some(), "Return: the next, twice");
+    wait_count(&mut t, "3 of 3"); // Return: the next, twice
+    animate(&mut t, 500);
     let third = marked(&t, "Atomic")[2];
     let ((a, _, _), (b, _, _)) = (first[0], third);
     assert!(b > a, "a later match: at {a}, then {b}");
@@ -176,8 +196,7 @@ pub fn find_in_a_chat_selects_each_match_in_view(proxy: &LaunchProxy) {
         !platform.clipboard().is_empty()
     });
     assert_eq!(platform.clipboard(), "Atomic", "the keys back in the chat");
-    command(&mut t, "f", false);
-    t.write_text("zzq");
+    find_text(&mut t, "zzq");
     // the search runs as the bar's query settles: one 60 ms settle missed
     // it on the CI's slower Mac
     wait_for("no match said", || {
@@ -256,9 +275,7 @@ pub fn the_bar_goes_with_its_chat_and_keeps_the_keys_typing(proxy: &LaunchProxy)
     let app = move || ui::app(p.clone());
     let (mut t, ()) = TestingRunner::new(app, Size2D::new(WINDOW.0, WINDOW.1), |_| {}, 1.0);
     settle(&mut t);
-    command(&mut t, "f", false);
-    t.write_text("atomic");
-    settle(&mut t);
+    find_text(&mut t, "atomic");
     panel.show_settings(true);
     settle(&mut t);
     panel.show_settings(false);
@@ -287,9 +304,8 @@ pub fn a_folded_thinking_trace_with_a_match_opens_marked(proxy: &LaunchProxy) {
     chat.messages[1].thinking = "First: is atomic needed?".into();
     let (mut t, platform, _) = chat_open_with(proxy, "chat-find-trace", chat);
     assert!(marked(&t, "atomic").is_empty(), "folded, nothing found yet");
-    command(&mut t, "f", false);
-    t.write_text("atomic");
-    settle(&mut t);
+    find_text(&mut t, "atomic");
+    wait_count(&mut t, "1 of 4");
     animate(&mut t, 500); // the trace opens, then scrolls into view
     shot(&mut t, "chat-find-trace");
     assert_eq!(
