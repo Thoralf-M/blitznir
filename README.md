@@ -71,7 +71,7 @@ scripts/install-macos.sh --force    # replace an existing one (the old one goes 
 
 Open the app: its menu lists the permissions it still needs (Input Monitoring for the hotkeys,
 Accessibility for typing and paste-back, Screen Recording for screenshots only; the microphone is
-asked on the first recording). The first start downloads the speech models (2.1 GB). Tick
+asked on the first recording). The first start downloads the speech model (1.3 GB; Linux 2 GB). Tick
 **Start at login** in the menu.
 
 **Signing.** Without a certificate the app is signed ad hoc, and macOS asks for every permission
@@ -110,7 +110,7 @@ Everything lives in one folder: `~/Library/Application Support/Blitznir` on macO
 | `history.json` | recent dictations and replacements |
 | `recording.txt` | the text of a dictation in progress, recovered at the next start after a crash |
 | `chats.json`, `images/` | saved chats and their images |
-| `models/cohere-transcribe-2/`, `parakeet-ultra/` | the speech models (Cohere 1.4 GB, Parakeet int8 0.67 GB for live text) |
+| `models/cohere-transcribe-2/`, `parakeet-ultra/` | the speech models (Cohere 1.3 GB, on Linux also Parakeet int8, 0.67 GB, for live text) |
 | `blitznir.log` | the log |
 
 ## Privacy
@@ -135,7 +135,7 @@ Everything lives in one folder: `~/Library/Application Support/Blitznir` on macO
 - `cargo run -p blitznir` runs it unbundled (the terminal's permissions);
   `blitznir transcribe file.wav` turns a 16 kHz WAV into text; `blitznir --help` lists the rest.
   Like the app, these commands write a default `config.toml` and download the speech models
-  (2.1 GB) the first time.
+  (1.3 GB; Linux 2 GB) the first time.
 - [CLAUDE.md](CLAUDE.md): the rules for changing this repo (for people and coding agents).
 
 ## Credits

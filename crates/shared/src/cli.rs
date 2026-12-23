@@ -46,7 +46,7 @@ const USAGE: &str = "usage: blitznir            the tray app (hotkeys, dictation
 
 Every command but --help writes the default config.toml if there is none;
 transcribe and dictate first download the speech model if it is missing
-(cohere 1.4 GB + int8, fp32 2.6 GB, int8 670 MB, from Hugging Face).
+(cohere 1.3 GB, on Linux + int8, fp32 2.6 GB, int8 670 MB, from Hugging Face).
 
 BLITZNIR_DATA_DIR=<dir> keeps everything in <dir> instead of the usual
 data folder; BLITZNIR_OPEN_PANEL=<text> starts the tray app with its

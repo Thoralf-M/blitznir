@@ -44,6 +44,8 @@ wavekat-turn = { version = "=0.0.10", features = ["pipecat"] }
 # The minimum feature lists that compile and run (`libc` on app-kit is
 # required for processIdentifier).
 [target.'cfg(target_os = "macos")'.dependencies]
+# `api-22`: loads the GPU plugin of Cohere's encoder at run time (stt/cohere.rs)
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["api-22"] }
 # run_on_main for the paste-back activation hand-off (either shell's main
 # thread runs the main dispatch queue)
 dispatch2 = "0.3"

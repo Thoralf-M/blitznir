@@ -17,11 +17,23 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 app=target/release/bundle/Blitznir.app
 plist=$app/Contents/Info.plist
 
+# ONNX Runtime's WebGPU plugin (MIT), for the speech model on the GPU: Microsoft's wheel, a zip.
+# 0.2.1 is the last one without Microsoft's telemetry in it: do not update it blindly.
+gpu=target/webgpu-0.2.1/libonnxruntime_providers_webgpu.dylib
+if [ ! -f "$gpu" ]; then
+    mkdir -p "${gpu%/*}"
+    whl=target/webgpu-0.2.1/plugin.whl
+    curl -fsSL --retry 3 -o "$whl" "https://files.pythonhosted.org/packages/f2/b4/39a4acdadbad0e7a57af006b2e7c12e365f8163679f3337f21bfc2aecb61/onnxruntime_ep_webgpu-0.2.1-py3-none-macosx_14_0_universal2.whl"
+    echo "3b896f121a54ca89996724abe5891fb00e7c7b9e9be6deebe37f03bad34b7df7  $whl" | shasum -a 256 -c -
+    unzip -ojq "$whl" "*/${gpu##*/}" -d "${gpu%/*}"
+fi
+
 BLITZNIR_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)" \
     cargo build --release -p blitznir
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp target/release/blitznir "$app/Contents/MacOS/"
+cp "$gpu" "$app/Contents/Frameworks/"
 cp assets/Blitznir.icns "$app/Contents/Resources/"
 # the hand-written keys (CFBundleName, LSUIElement, the microphone text), then the rest
 cp crates/app/Info.plist "$plist"

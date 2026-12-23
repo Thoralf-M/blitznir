@@ -246,7 +246,15 @@ impl Segmenter {
                         return Ok(());
                     }
                 },
-                false => rec.transcribe(&self.seg)?,
+                false => match rec.transcribe(&self.seg) {
+                    Ok(heard) => heard,
+                    // this segment's live words, less the last tick's, beat losing them all
+                    Err(e) if !self.words.is_empty() => {
+                        log::warn!("the kept decode failed, the live text kept: {e}");
+                        return Ok(());
+                    }
+                    Err(e) => return Err(e),
+                },
             };
             let secs = self.seg.len() as f32 / SAMPLE_RATE as f32;
             log::debug!(target: crate::SAID, "decode: {secs:.1} s in {} ms", at.elapsed().as_millis());

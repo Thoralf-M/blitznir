@@ -91,34 +91,6 @@ fn batch_decodes_only_where_a_segment_ends_and_commits_the_same_text() {
     assert!(live.calls > 40);
 }
 
-/// Keeps the fake's words, previews each as "x" (the third preview fails); counts the previews.
-struct TwoPass(FakeRecognizer, usize);
-
-impl Recognizer for TwoPass {
-    fn transcribe(&mut self, pcm: &[f32]) -> Result<Vec<Token>> {
-        self.0.transcribe(pcm)
-    }
-
-    fn preview(&mut self, pcm: &[f32]) -> Result<Vec<Token>> {
-        self.1 += 1;
-        if self.1 == 3 {
-            return Err(crate::Error::Stt("ORT".into()));
-        }
-        let x = |t: Token| Token::new(" x", t.end_s);
-        Ok(self.0.transcribe(pcm)?.into_iter().map(x).collect())
-    }
-}
-
-#[test]
-fn live_ticks_preview_a_failed_preview_is_skipped_and_only_the_kept_text_is_transcribed() {
-    let t = timeline(&[words_from("a b c d e f g h", 0.0, 0.4)]);
-    let mut rec = TwoPass(t.recognizer(), 0);
-    let (outs, text) = run(&mut rec, &t.audio(5.0));
-    assert_eq!(commits(&outs)[0].1, "a b c d e f g h ");
-    assert_eq!(text, "a b c d e f g h");
-    assert!(rec.1 > 5 && rec.0.calls - rec.1 <= 2, "the cut and the end");
-}
-
 #[test]
 fn a_pause_cuts_once_the_segment_is_3_s_long() {
     // a 0.8 s pause at 1.0 s is too early to cut; the one at 4.2 s cuts
@@ -397,3 +369,5 @@ fn a_word_reheard_after_a_pause_cut_is_not_typed_twice() {
     let (_, text) = run(&mut rec, &t.audio(4.2));
     assert_eq!(text, "Anna at 5 30");
 }
+
+mod preview;

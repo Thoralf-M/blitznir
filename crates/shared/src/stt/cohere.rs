@@ -46,6 +46,8 @@ fn err(e: impl std::fmt::Display) -> Error {
 }
 
 pub struct Cohere {
+    /// The encoder runs on the GPU: fast enough for live text.
+    pub gpu: bool,
     enc: Session,
     dec: Session,
     align: Session,
@@ -76,6 +78,49 @@ fn session(path: &Path) -> Result<Session> {
     b.commit_from_file(path).map_err(err)
 }
 
+/// Half precision for the GPU; on the CPU it writes the same text, 12 % slower.
+#[cfg(target_os = "macos")]
+pub const ENCODER: &str = "encoder-fp16.onnx";
+#[cfg(not(target_os = "macos"))]
+pub const ENCODER: &str = "encoder.onnx";
+
+/// The encoder, nearly all of a decode's time: on the GPU where that starts, else on the CPU.
+/// 12 dictations (209 s) took 17.0 s on the CPU and 3.8 s on the GPU, the same text (M5 Pro).
+fn encoder(path: &Path) -> Result<(Session, bool)> {
+    #[cfg(target_os = "macos")]
+    match on_gpu(path) {
+        Ok(s) => return Ok((s, true)),
+        Err(e) => log::warn!("cohere's encoder stays on the CPU: {e}"),
+    }
+    Ok((session(path)?, false))
+}
+
+/// Microsoft's WebGPU plugin (Dawn on Metal), which bundle-macos.sh puts in the bundle. Loaded at
+/// run time: `ort`'s own `webgpu` build loses to sherpa-onnx's ONNX Runtime at the link.
+#[cfg(target_os = "macos")]
+fn on_gpu(path: &Path) -> Result<Session> {
+    const NAME: &str = "WebGpuExecutionProvider";
+    let exe = std::env::current_exe()?;
+    let lib = (exe.parent().and_then(Path::parent))
+        .map(|d| d.join("Frameworks/libonnxruntime_providers_webgpu.dylib"))
+        .filter(|l| l.is_file())
+        .ok_or_else(|| Error::Stt("no GPU plugin in the bundle".into()))?;
+    let env = ort::environment::Environment::current().map_err(err)?;
+    let gpu = || env.devices().filter(|d| d.ep().is_ok_and(|n| n == NAME));
+    if gpu().next().is_none() {
+        // stays loaded: the handle unregisters nothing when dropped
+        let _ = env.register_ep_library(NAME, lib).map_err(err)?;
+    }
+    if gpu().next().is_none() {
+        return Err(Error::Stt("the GPU plugin found no GPU".into()));
+    }
+    let mut b = Session::builder()
+        .map_err(err)?
+        .with_devices(gpu().take(1), None)
+        .map_err(err)?;
+    b.commit_from_file(path).map_err(err)
+}
+
 impl Cohere {
     pub fn load(dir: &Path, languages: &[String]) -> Result<Cohere> {
         let started = Instant::now();
@@ -89,8 +134,10 @@ impl Cohere {
             .map(|l| Ok((l.clone(), id(&format!("<|{l}|>"))?)))
             .collect::<Result<Vec<_>>>()?;
         let (auto, eos) = (id(AUTO)?, id("<|endoftext|>")? as u32);
+        let (enc, gpu) = encoder(&dir.join(ENCODER))?;
         let mut c = Cohere {
-            enc: session(&dir.join("encoder.onnx"))?,
+            gpu,
+            enc,
             dec: session(&dir.join("decoder.onnx"))?,
             align: session(&dir.join("align.onnx"))?,
             vocab: Vocab::new(&tok),

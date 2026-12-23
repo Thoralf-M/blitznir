@@ -76,7 +76,7 @@ pub struct Hotkeys {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SttModel {
-    /// Cohere Transcribe 2 (Parakeet int8 for the live text); Fp32 and Int8: Parakeet alone.
+    /// Cohere Transcribe 2 (on Linux Parakeet int8 for the live text); Fp32 and Int8: Parakeet alone.
     Cohere,
     Fp32,
     Int8,

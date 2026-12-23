@@ -44,7 +44,13 @@ const LUCA: &str =
 fn files(m: SttModel) -> &'static [(&'static str, &'static str, u64)] {
     match m {
         SttModel::Cohere => &[
-            (RJW, "encoder.onnx", 1_880_180),
+            #[cfg(target_os = "macos")]
+            (RJW, cohere::ENCODER, 1_592_185),
+            #[cfg(target_os = "macos")]
+            (RJW, "encoder-fp16.onnx.data", 1_154_341_376),
+            #[cfg(not(target_os = "macos"))]
+            (RJW, cohere::ENCODER, 1_880_180),
+            #[cfg(not(target_os = "macos"))]
             (RJW, "encoder.onnx.data", 1_282_897_920),
             (RJW, "decoder.onnx", 70_715),
             (RJW, "decoder.onnx.data", 88_444_928),
@@ -75,10 +81,16 @@ pub fn model_dir(paths: &Paths, m: SttModel) -> PathBuf {
     }
 }
 
-/// The models `m` runs on: Cohere previews live text with Parakeet int8 (0.31 s per 5 s of audio
-/// on CPU; Cohere 0.49 s, 0.93 s per 10 s: too slow to re-decode every 0.35 s tick).
+/// Cohere writes its own live text where its encoder runs on the GPU (macOS): 20 dictations' live ticks
+/// (280 s) took it 0.09 s at 0-3 s of audio, 0.31 s at 12-15 s, Parakeet int8 on the CPU 0.14 and
+/// 0.88 s with three times the CPU time; 1.7 % of its live words were not in the final text, 4.2 %
+/// of Parakeet's. On the CPU Cohere takes 0.93 s per 10 s, too slow for a 0.35 s tick.
+const SOLO: bool = cfg!(target_os = "macos");
+
+/// The models `m` runs on.
 fn parts(m: SttModel) -> &'static [SttModel] {
     match m {
+        SttModel::Cohere if SOLO => &[SttModel::Cohere],
         SttModel::Cohere => &[SttModel::Cohere, SttModel::Int8],
         SttModel::Fp32 => &[SttModel::Fp32],
         SttModel::Int8 => &[SttModel::Int8],
@@ -168,21 +180,27 @@ fn stt_error(e: parakeet_rs::Error) -> Error {
 pub fn load(paths: &Paths, m: SttModel, languages: &[String]) -> Result<Box<dyn Recognizer>> {
     let parakeet = |m| Parakeet::load(&model_dir(paths, m));
     Ok(match m {
-        SttModel::Cohere => Box::new(TwoPass {
-            text: cohere::Cohere::load(&model_dir(paths, m), languages)?,
-            preview: Previewer::new(parakeet(SttModel::Int8)?)?,
-        }),
+        SttModel::Cohere => {
+            let text = cohere::Cohere::load(&model_dir(paths, m), languages)?;
+            // SOLO without its GPU: Parakeet if an earlier version left it here, else slow live text
+            let solo = text.gpu || SOLO && !model_present(paths, SttModel::Int8);
+            let preview = match solo {
+                true => None,
+                false => Some(Previewer::new(parakeet(SttModel::Int8)?)?),
+            };
+            Box::new(TwoPass { text, preview })
+        }
         _ => Box::new(parakeet(m)?),
     })
 }
 
-/// Cohere's text, Parakeet's live preview. A failed Cohere decode is tried again, then keeps
-/// Parakeet's text: in `blitznir listen` ORT's "GetElementType is not implemented" hit 4 of 5
+/// Cohere's text, and Parakeet's live preview unless Cohere writes that too ([`SOLO`]). A failed Cohere decode is tried
+/// again, then keeps Parakeet's text: in `blitznir listen` ORT's "GetElementType is not implemented" hit 4 of 5
 /// wake-started dictations right after the wake (Parakeet alone too, 1 of 5), the same audio
 /// decoding fine on its own.
 struct TwoPass {
     text: cohere::Cohere,
-    preview: Previewer,
+    preview: Option<Previewer>,
 }
 
 /// Parakeet on a thread of its own, so a stop need not wait for the preview in flight: the
@@ -247,25 +265,34 @@ impl Previewer {
 
 impl Recognizer for TwoPass {
     fn transcribe(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
-        for attempt in ["retrying", "Parakeet's text kept"] {
-            match self.text.transcribe(pcm16k) {
-                Ok(t) => return Ok(t),
-                Err(e) => log::warn!("cohere failed, {attempt}: {e}"),
-            }
+        match self.text.transcribe(pcm16k) {
+            Ok(t) => return Ok(t),
+            Err(e) => log::warn!("cohere failed, retrying: {e}"),
         }
-        self.preview.decode(pcm16k, false)
+        match (self.text.transcribe(pcm16k), &mut self.preview) {
+            (Err(e), Some(p)) => {
+                log::warn!("cohere failed, Parakeet's text kept: {e}");
+                p.decode(pcm16k, false)
+            }
+            (r, _) => r,
+        }
     }
 
     fn preview(&mut self, pcm16k: &[f32]) -> Result<Vec<Token>> {
-        self.preview.decode(pcm16k, true)
+        match &mut self.preview {
+            Some(p) => p.decode(pcm16k, true),
+            None => self.text.transcribe(pcm16k),
+        }
     }
 
     fn abort_previews_on(&mut self, stop: Option<Arc<AtomicBool>>) {
-        self.preview.abort = stop;
+        if let Some(p) = &mut self.preview {
+            p.abort = stop;
+        }
     }
 
     fn two_pass(&self) -> bool {
-        true
+        self.preview.is_some()
     }
 }
 
